@@ -14,3 +14,4 @@ coverage
 *.tsbuildinfo
 scripts/deploy.local.env
 CLAUDE.local.md
+apps/web/public/icons/

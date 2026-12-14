@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prebuild": "node scripts/icons.mjs",
     "build": "nuxt build",
+    "predev": "node scripts/icons.mjs",
     "dev": "nuxt dev",
     "postinstall": "nuxt prepare",
     "typecheck": "nuxt typecheck"
