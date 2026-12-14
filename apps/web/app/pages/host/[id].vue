@@ -5,6 +5,7 @@
       <div class="row">
         <h1 class="grow" style="margin: 0">{{ view.quiz.title }}</h1>
         <NuxtLink to="/info/presentator" target="_blank" class="conn">Handleiding</NuxtLink>
+        <NuxtLink :to="`/beamer/${id}`" target="_blank" class="conn" title="Voor de beamer of tv: toont nooit een antwoord vóór de onthulling">Beamerscherm openen</NuxtLink>
         <NuxtLink :to="`/print/${id}`" target="_blank" class="conn" title="Papieren noodplan: antwoordformulieren, sleutel en scoreformulier">Formulieren printen</NuxtLink>
         <span class="pill gold">{{ phaseLabel[live.phase] }}</span>
         <span class="conn" :class="{ off: !connected }">{{ connected ? '● live' : '● verbinding weg…' }}</span>
@@ -48,7 +49,8 @@
           <p v-if="view.question && live.skipped?.includes(view.question.id)" class="info">Deze vraag is overgeslagen en telt niet mee.</p>
           <h2 class="big-q">{{ view.question?.text }}</h2>
           <QuestionMedia :items="view.question?.media ?? []" host-hint />
-          <p v-if="view.question?.type === 'MUSIC'" class="muted">Muziekvraag. Juist: <strong>{{ view.question.music?.artist[0] }} – {{ view.question.music?.title[0] }}<template v-if="view.question.music?.year"> ({{ view.question.music.year }})</template></strong> · artiest {{ view.question.music?.artistPoints }} + titel {{ view.question.music?.titlePoints }}<template v-if="view.question.music?.year"> + jaar {{ view.question.music.yearPoints }}</template> punten</p>
+          <p v-if="!showCorrect && ['MUSIC', 'OPEN'].includes(view.question?.type ?? '')" class="muted">{{ view.question?.type === 'MUSIC' ? 'Muziekvraag' : 'Open vraag' }}. Het juiste antwoord zie je hier na het sluiten, of nu al onder "Alle vragen bekijken".</p>
+          <p v-else-if="view.question?.type === 'MUSIC'" class="muted">Muziekvraag. Juist: <strong>{{ view.question.music?.artist[0] }} – {{ view.question.music?.title[0] }}<template v-if="view.question.music?.year"> ({{ view.question.music.year }})</template></strong> · artiest {{ view.question.music?.artistPoints }} + titel {{ view.question.music?.titlePoints }}<template v-if="view.question.music?.year"> + jaar {{ view.question.music.yearPoints }}</template> punten</p>
           <p v-else-if="view.question?.type === 'OPEN'" class="muted">Open vraag — peer-review. Geaccepteerd: <strong>{{ view.currentCorrect?.join(' / ') }}</strong></p>
           <div v-else>
             <div v-for="o in view.question?.options" :key="o.id" class="option" :class="{ correct: showCorrect && view.currentCorrect?.includes(o.id) }" style="cursor: default">
@@ -86,10 +88,10 @@
             <button v-if="live.phase === 'GRADING'" class="gold" :disabled="busy" :title="pendingGrades ? 'Er zijn nog open beoordelingen: die tellen dan als fout' : 'Alles is beoordeeld'" @click="finishGrading">
               {{ pendingGrades ? `Beoordeling afronden (${pendingGrades} open)` : 'Onthul na beoordeling' }}
             </button>
-            <button v-if="canReveal" :disabled="busy" :title="`Onthul ${view.quiz.revealMode === 'ROUND' ? 'alle gesloten vragen van deze ronde' : 'deze vraag'} en tel de scores mee`" @click="act('reveal')">
+            <button v-if="canReveal" :class="revealFirst ? 'gold' : 'ghost'" :disabled="busy" :title="`Onthul ${view.quiz.revealMode === 'ROUND' ? 'alle gesloten vragen van deze ronde' : 'deze vraag'} en tel de scores mee`" @click="act('reveal')">
               Onthul {{ view.quiz.revealMode === 'ROUND' ? 'ronde' : 'vraag' }}
             </button>
-            <button v-if="canNext" class="gold" :disabled="busy" @click="act('next')">{{ isLast ? 'Quiz afronden' : 'Volgende vraag' }}</button>
+            <button v-if="canNext" :class="revealFirst ? 'ghost' : 'gold'" :disabled="busy" @click="act('next')">{{ isLast ? 'Quiz afronden' : 'Volgende vraag' }}</button>
             <button v-if="canNext" class="ghost" :disabled="busy" title="Lichter dan pauzeren: even drinken of naar het toilet" @click="act('break')">Onderbreking</button>
             <button v-if="live.phase === 'BREAK' || live.phase === 'PAUSED'" class="gold" :disabled="busy" @click="act('resume')">Hervatten</button>
             <button v-if="!['BREAK', 'PAUSED'].includes(live.phase)" class="ghost" :disabled="busy" title="Bevriest de hele quiz, ook de timer" @click="act('pause')">Quiz pauzeren</button>
@@ -210,7 +212,7 @@ import QRCode from 'qrcode'
 const route = useRoute()
 const { user, loaded } = useAuth()
 const id = route.params.id as string
-const L = useLive(() => id, true)
+const L = useLive(() => id, 'host')
 const chat = useChat(() => id, true)
 const chatOpen = ref(false)
 const chatText = ref('')
@@ -238,6 +240,12 @@ const standings = computed(() => L.standings.value)
 const phaseLabel: Record<string, string> = { LOBBY: 'Lobby', QUESTION_OPEN: 'Vraag open', QUESTION_CLOSED: 'Vraag gesloten', GRADING: 'Beoordelen', REVEAL: 'Onthulling', BREAK: 'Onderbreking', PAUSED: 'Gepauzeerd', FINISHED: 'Afgelopen' }
 const showCorrect = computed(() => ['QUESTION_CLOSED', 'REVEAL'].includes(live.value.phase))
 const pct = computed(() => Math.min(100, (100 * (view.value?.answered ?? 0)) / Math.max(1, view.value?.participants ?? 1)))
+// Revealing is the next step for a closed question, or (reveal per round) after the last question of the round.
+const revealFirst = computed(() => {
+  const v = view.value
+  if (!v || live.value.phase !== 'QUESTION_CLOSED') return false
+  return v.quiz.revealMode === 'QUESTION' || live.value.questionIndex + 1 >= (v.quiz.rounds[live.value.roundIndex]?.questionCount ?? 0)
+})
 const canReveal = computed(() => ['QUESTION_CLOSED', 'REVEAL'].includes(live.value.phase))
 const pendingGrades = computed(() => (view.value?.gradingAdmin ?? []).filter((g: any) => g.verdict === null).length)
 async function finishGrading() {

@@ -27,7 +27,8 @@ interface SocketData {
  * Reconnection/fallback is Socket.IO's own (spec §17).
  */
 @Injectable()
-@WebSocketGateway({ path: '/socket.io' })
+// Heartbeat: a connection that died silently is noticed within 15 s (default 45 s), on the server and in the browser.
+@WebSocketGateway({ path: '/socket.io', pingInterval: 8000, pingTimeout: 7000 })
 export class QuizGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer() server!: Server
 

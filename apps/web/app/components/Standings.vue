@@ -13,7 +13,7 @@
           </tr>
         </tbody>
       </table>
-      <template v-if="data.mode === 'TEAM'">
+      <template v-if="data.mode === 'TEAM' && !teamsOnly">
         <h3 style="margin-top: 1rem">Persoonlijke scores</h3>
         <table class="board">
           <tbody>
@@ -30,7 +30,7 @@
 </template>
 <script setup lang="ts">
 import type { StandingsDto } from '@puntquiz/contracts'
-const props = defineProps<{ data: StandingsDto | null }>()
+const props = defineProps<{ data: StandingsDto | null; teamsOnly?: boolean }>()
 const topTied = computed(() => (props.data?.rows.filter((r) => r.rank === 1).length ?? 0) > 1)
 const personalMine = true
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))

@@ -370,7 +370,34 @@ sock.disconnect()
     const st = await x.stand()
     assert.deepEqual(scores(st.personal), { Aad: 10, Bea: 10, Cor: 10, Dik: 0 }); assert.equal(st.rows[0].score, 10)
   }
-  console.log('unjudged open answers checks OK')
+  {
+    // Big screen: no answers before the reveal; last tick removed = no answer; deleting a quiz
+    const opts = ['x', 'y', 'z'].map((id) => ({ id, text: id }))
+    const x = await setup('INDIVIDUAL', [{ title: 'R', questions: [{ text: 'M?', type: 'MULTI', options: opts, correct: ['x', 'y'], points: 10, seconds: 60, explanation: 'uitleg', hint: 'tip' }, open('O?', ['Geheim'])] }], ['Anna'])
+    const screen = () => host.req('GET', `/live/${x.z.id}?screen=1`)
+    await fail(x.P[0].req('GET', `/live/${x.z.id}?screen=1`), 403)
+    await x.act('start')
+    await fail(host.req('DELETE', `/quizzes/${x.z.id}`), 400) // running
+    const qid = (await screen()).question.id
+    const pick = (selected) => x.P[0].req('POST', `/live/${x.z.id}/answer`, { questionId: qid, selected })
+    await pick(['x', 'y'])
+    let s = await screen()
+    assert.equal(s.answered, 1); assert.equal(s.question.correct, undefined); assert.equal(s.question.explanation, undefined); assert.equal(s.question.hint, undefined); assert.equal(s.outline, undefined); assert.equal(s.currentCorrect, undefined)
+    await pick([])
+    assert.equal((await x.view(x.P[0])).myAnswer, null); assert.equal((await screen()).answered, 0)
+    await pick(['x', 'y']); await x.act('close')
+    assert.equal((await screen()).question.correct, undefined, 'closed is not revealed')
+    await x.act('next')
+    assert.ok(!JSON.stringify(await screen()).includes('Geheim'), 'accepted answers never reach the big screen early')
+    await x.act('close'); await x.act('reveal')
+    s = await screen()
+    assert.deepEqual(s.revealed.map((r) => r.question.correct), [['x', 'y'], ['Geheim']])
+    await x.act('next')
+    await fail(x.P[0].req('DELETE', `/quizzes/${x.z.id}`), 403)
+    await host.req('DELETE', `/quizzes/${x.z.id}`)
+    await fail(x.view(x.P[0]), 404); await fail(host.req('GET', `/quizzes/${x.z.id}`), 404)
+  }
+  console.log('unjudged open answers, big screen and delete checks OK')
 }
 
 // ---- Media + music questions (spec §7) ----

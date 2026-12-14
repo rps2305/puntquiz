@@ -36,7 +36,7 @@
             <div class="row">
               <strong class="grow">{{ t.name }}</strong>
               <span class="pill" :class="{ gold: t.members.length >= view.quiz.minTeamSize }">{{ t.members.length }} / {{ view.quiz.maxTeamSize }}</span>
-              <button v-if="t.id !== view.me?.teamId" class="small" :disabled="t.members.length >= view.quiz.maxTeamSize" @click="teamOp(`/teams/${t.id}/join`)">Join</button>
+              <button v-if="t.id !== view.me?.teamId" class="small" :disabled="t.members.length >= view.quiz.maxTeamSize" @click="teamOp(`/teams/${t.id}/join`)">Meedoen</button>
               <button v-else class="ghost small" @click="teamOp('/teams/leave')">Verlaat</button>
             </div>
             <div class="muted">{{ t.members.map((m) => m.name).join(', ') }}</div>
@@ -202,7 +202,7 @@ async function setMail(enabled: boolean) {
   err.value = ''
   try { await api(`/live/${quizId.value}/email-pref`, { method: 'POST', body: { enabled } }); await L.refresh() } catch (e: any) { err.value = e.message; await L.refresh() }
 }
-const L = useLive(() => quizId.value, false)
+const L = useLive(() => quizId.value)
 const { view, standings, connected, error, pendingNotice, remainingMs, serverNow, chatTick } = L
 // Extra Time lets one owner keep answering after the shared timer ran out (the server enforces it).
 const extraUntil = computed(() => view.value?.powerUps?.extraUntil ?? null)

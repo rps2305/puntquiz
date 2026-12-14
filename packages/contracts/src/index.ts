@@ -294,6 +294,11 @@ export interface HostLiveView extends PlayerLiveView {
   gradingAdmin: GradeAdminRow[] | null
 }
 
+/** What the big screen may show: a player's view (no answers before the reveal) plus progress and all media. */
+export interface ScreenLiveView extends PlayerLiveView {
+  answered: number
+}
+
 export type HostAction =
   | 'start'
   | 'close'

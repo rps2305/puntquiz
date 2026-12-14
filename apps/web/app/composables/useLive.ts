@@ -12,7 +12,8 @@ interface Pending {
  * timer is display-only. Answers are buffered in localStorage while offline and re-sent on reconnect
  * (60s grace period enforced server-side, spec §10/§15).
  */
-export function useLive(getId: () => string, host = false) {
+export function useLive(getId: () => string, role: 'player' | 'host' | 'screen' = 'player') {
+  const host = role === 'host'
   const view = ref<(PlayerLiveView & Partial<HostLiveView>) | null>(null)
   const standings = ref<StandingsDto | null>(null)
   const connected = ref(false)
@@ -93,7 +94,7 @@ export function useLive(getId: () => string, host = false) {
   async function refresh() {
     const started = ++seq
     try {
-      const v = await api<PlayerLiveView & Partial<HostLiveView>>(`/live/${getId()}${host ? '?host=1' : ''}`)
+      const v = await api<PlayerLiveView & Partial<HostLiveView>>(`/live/${getId()}${role === 'player' ? '' : `?${role}=1`}`)
       if (started < applied) return // a later request already answered
       applied = started
       offset.value = v.serverNow - Date.now()
@@ -105,7 +106,7 @@ export function useLive(getId: () => string, host = false) {
       if (v.live.showStandings || v.live.phase === 'FINISHED' || host) {
         standings.value = await api(`/live/${getId()}/standings`)
       }
-      if (!host) void flushPending()
+      if (role === 'player') void flushPending()
     } catch (e: any) {
       loadError.value = e.message
     }
@@ -116,6 +117,9 @@ export function useLive(getId: () => string, host = false) {
     debounce = setTimeout(refresh, 150)
   }
 
+  // A phone that was locked may have missed everything.
+  const onVisible = () => { if (document.visibilityState === 'visible') void refresh() }
+
   async function connect() {
     await refresh()
     socket = io({ path: '/socket.io', transports: ['websocket', 'polling'], withCredentials: true })
@@ -123,7 +127,10 @@ export function useLive(getId: () => string, host = false) {
       connected.value = true
       socket!.emit('quiz:join', { quizId: getId() }, () => refresh())
     })
-    socket.on('disconnect', () => (connected.value = false))
+    socket.on('disconnect', (reason) => {
+      connected.value = false
+      if (reason !== 'io client disconnect') void refresh() // new requests often still work while the old connection is dead
+    })
     socket.on('quiz:changed', scheduleRefresh)
     socket.on('quiz:chat', () => chatTick.value++)
     socket.on('quiz:answered', (m: { answered?: number; presenceChanged?: boolean }) => {
@@ -131,8 +138,16 @@ export function useLive(getId: () => string, host = false) {
       if (view.value && typeof m.answered === 'number') view.value.answered = m.answered
     })
     window.addEventListener('online', refresh)
+    document.addEventListener('visibilitychange', onVisible)
     tick = setInterval(() => (now.value = Date.now()), 250)
-    poll = setInterval(refresh, 15000) // safety net only
+    // Safety net: slow while the socket works, faster while it is down.
+    let quiet = 0
+    poll = setInterval(() => {
+      quiet += 3
+      if (connected.value && quiet < 15) return
+      quiet = 0
+      void refresh()
+    }, 3000)
   }
 
   function disconnect() {
@@ -141,6 +156,7 @@ export function useLive(getId: () => string, host = false) {
     if (poll) clearInterval(poll)
     if (errorTimer) clearTimeout(errorTimer)
     window.removeEventListener('online', refresh)
+    document.removeEventListener('visibilitychange', onVisible)
   }
 
   /** Answer the current question, or (with `questionId`) a question on an open picture sheet. */

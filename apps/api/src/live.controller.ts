@@ -26,10 +26,14 @@ export class LiveController {
 
   @Get('live/:id')
   @UseGuards(AuthGuard)
-  async view(@Req() req: AuthedRequest, @Param('id') id: string, @Query('host') host?: string) {
+  async view(@Req() req: AuthedRequest, @Param('id') id: string, @Query('host') host?: string, @Query('screen') screen?: string) {
     if (host) {
       await this.quizzes.assertHost(id, req)
       return this.live.hostView(id, req.user.id)
+    }
+    if (screen) {
+      await this.quizzes.assertHost(id, req)
+      return this.live.screenView(id, req.user.id)
     }
     return this.live.playerView(id, req.user.id)
   }

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Injectable,
@@ -22,6 +23,7 @@ import { MediaItem, embedUrl, validateMedia } from './media'
 import { musicMax, normaliseMusic, validateMusic } from './music'
 import { normaliseSettings } from './powerups'
 import { PrismaService } from './prisma.service'
+import { RedisService } from './redis.service'
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // no 0/O/1/I
 
@@ -165,7 +167,10 @@ function validate(input: QuizInput) {
 
 @Injectable()
 export class QuizzesService {
-  constructor(readonly prisma: PrismaService) {}
+  constructor(
+    readonly prisma: PrismaService,
+    private redis: RedisService,
+  ) {}
 
   async full(id: string): Promise<FullQuiz> {
     const q = await this.prisma.quiz.findUnique({
@@ -180,6 +185,17 @@ export class QuizzesService {
     const q = await this.full(id)
     if (q.hostId !== req.user.id && !req.user.isAdmin) throw new ForbiddenException('Dit is niet jouw quiz')
     return q
+  }
+
+  /** Deletes the quiz with everything played in it. Questions in the bank and player accounts stay. */
+  async remove(id: string) {
+    await this.prisma.$transaction(async (tx) => {
+      // Checked and deleted in one statement, so a quiz that starts at this moment is never removed.
+      const gone = await tx.quiz.deleteMany({ where: { id, status: { not: 'LIVE' } } })
+      if (!gone.count) throw new BadRequestException('Deze quiz is nu bezig. Beëindig de quiz eerst.')
+      await tx.powerUpUse.deleteMany({ where: { quizId: id } }) // the only table without a cascade
+    })
+    await this.redis.del(`room:${id}:state`, `room:${id}:revealed`)
   }
 
   async create(host: string, input: QuizInput) {
@@ -323,6 +339,13 @@ export class QuizzesController {
   async update(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: QuizInput) {
     await this.quizzes.assertHost(id, req)
     return toDetail(await this.quizzes.update(id, body))
+  }
+
+  @Delete(':id')
+  async remove(@Req() req: AuthedRequest, @Param('id') id: string) {
+    await this.quizzes.assertHost(id, req)
+    await this.quizzes.remove(id)
+    return { ok: true }
   }
 
   @Post(':id/publish')

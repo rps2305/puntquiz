@@ -7,6 +7,7 @@ import {
   type LiveState,
   type PlayerLiveView,
   type RevealedQuestion,
+  type ScreenLiveView,
   type StandingRow,
   type StandingsDto,
   type GradeAdminRow,
@@ -22,7 +23,7 @@ import { QuizGateway } from './gateway'
 import { PresenceService } from './presence.service'
 import { MailService } from './mail.service'
 import { BoardRow, RoundItem, finalMail, roundMail } from './mail.templates'
-import { FullQuiz, toQuestionDto, toSummary } from './quizzes'
+import { FullQuiz, toMediaDtos, toQuestionDto, toSummary } from './quizzes'
 import { EXTRA_TIME_MS, PowerUpType, SCORE_MODIFIERS, cannotUse, fiftyFiftyHidden, modScore, normaliseSettings } from './powerups'
 import { MusicConfig, musicMax, musicScore, resolveTeamMusic } from './music'
 import { assignGraders, autoGradeOpen, isCorrect, personalOpenCorrect, rankRows, resolveTeamAnswer, resolveTeamOpen } from './scoring'
@@ -527,14 +528,15 @@ export class LiveService {
         const hidden = fiftyFiftyHidden(ids, (f.q.correct as unknown as string[])[0], `${this.ownerKey(part)}:${f.q.id}`)
         if (sel.some((x) => hidden.includes(x))) throw new BadRequestException('Die optie is weggestreept door 50/50')
       }
-      if (sel.length === 0) throw new BadRequestException('Kies minstens één antwoord')
+      if (sel.length === 0 && f.q.type !== 'MULTI') throw new BadRequestException('Kies minstens één antwoord')
     }
 
     const submittedAt = new Date(acceptedAt)
     const prev = await this.prisma.answer.findUnique({ where: { participationId_questionId: { participationId: part.id, questionId: f.q.id } } })
     // An older delayed submission never overwrites a newer final answer.
     if (prev && prev.submittedAt.getTime() > acceptedAt) return { ok: true, selected: prev.selected as unknown as string[] }
-    await this.prisma.answer.upsert({
+    if (!sel.length) await this.prisma.answer.deleteMany({ where: { participationId: part.id, questionId: f.q.id } }) // last tick removed = no answer
+    else await this.prisma.answer.upsert({
       where: { participationId_questionId: { participationId: part.id, questionId: f.q.id } },
       create: { participationId: part.id, questionId: f.q.id, selected: sel, submittedAt },
       update: { selected: sel, submittedAt },
@@ -792,12 +794,13 @@ export class LiveService {
     }
   }
 
-  async playerView(quizId: string, userId: string, asHost = false): Promise<PlayerLiveView> {
+  async playerView(quizId: string, userId: string, asHost = false, screen = false): Promise<PlayerLiveView> {
     const quiz = await this.quiz(quizId)
     const flat = flatten(quiz)
     const s = await this.state(quizId)
-    const part = await this.prisma.participation.findUnique({ where: { quizId_userId: { quizId, userId } } })
-    if (!part && !asHost) throw new ForbiddenException('Doe eerst mee aan de quiz')
+    // The big screen belongs to nobody: never show the presenter's own answers there, even if they also play.
+    const part = screen ? null : await this.prisma.participation.findUnique({ where: { quizId_userId: { quizId, userId } } })
+    if (!part && !asHost && !screen) throw new ForbiddenException('Doe eerst mee aan de quiz')
 
     const cur = flat.find((f) => f.q.id === s.questionId)
     const revealedIds = new Set(await this.revealedIds(quizId))
@@ -937,6 +940,18 @@ export class LiveService {
       me: part ? { participationId: part.id, teamId: part.teamId, emailResults: part.emailResults } : null,
       powerUps: await this.powerUpsView(quiz, flat, s, part),
       ...t,
+    }
+  }
+
+  /** Big screen (projector): safe to show to the whole room, so no correct answers before the reveal. */
+  async screenView(quizId: string, userId: string): Promise<ScreenLiveView> {
+    const base = await this.playerView(quizId, userId, false, true)
+    const cur = flatten(await this.quiz(quizId)).find((f) => f.q.id === base.live.questionId)
+    return {
+      ...base,
+      // Media that is kept off the phones is meant for the room, so it belongs here.
+      question: base.question && cur ? { ...base.question, media: toMediaDtos(cur.q.media, true) } : base.question,
+      answered: cur ? await this.prisma.answer.count({ where: { questionId: cur.q.id } }) : 0,
     }
   }
 

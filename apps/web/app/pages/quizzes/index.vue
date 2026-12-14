@@ -15,6 +15,7 @@
       <NuxtLink v-if="q.status === 'DRAFT' || q.status === 'SCHEDULED'" class="btn ghost" :to="`/quizzes/${q.id}`">Bewerken</NuxtLink>
       <NuxtLink v-if="q.status === 'SCHEDULED' || q.status === 'LIVE'" class="btn" :to="`/host/${q.id}`">Presenteren</NuxtLink>
       <NuxtLink v-if="q.status === 'FINISHED'" class="btn ghost" :to="`/host/${q.id}`">Uitslag</NuxtLink>
+      <button v-if="q.status !== 'LIVE'" class="ghost" :disabled="busy" :aria-label="`Quiz ${q.title} verwijderen`" @click="remove(q)">Verwijderen</button>
     </div>
   </main>
 </template>
@@ -27,6 +28,13 @@ const statusLabel: Record<string, string> = { DRAFT: 'Concept', SCHEDULED: 'Gepu
 async function load() {
   if (!user.value || user.value.isGuest) return navigateTo('/login?next=/quizzes')
   try { list.value = await api('/quizzes') } catch (e: any) { err.value = e.message }
+}
+const busy = ref(false)
+async function remove(q: QuizSummaryDto) {
+  const played = q.status === 'FINISHED' ? ' De uitslag en alle antwoorden verdwijnen ook.' : ''
+  if (!confirm(`"${q.title}" (code ${q.joinCode}) verwijderen?${played} Dit kan niet ongedaan worden gemaakt.`)) return
+  busy.value = true; err.value = ''
+  try { await api(`/quizzes/${q.id}`, { method: 'DELETE' }); await load() } catch (e: any) { err.value = e.message } finally { busy.value = false }
 }
 async function importQuiz(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0]

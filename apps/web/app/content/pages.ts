@@ -114,6 +114,7 @@ export const INFO: Record<string, InfoPage> = {
     table: {
       head: ['Actie', 'Wat het doet', 'Wanneer gebruiken'],
       rows: [
+        ['Beamerscherm openen', 'Opent een tweede scherm voor de beamer of tv, met de code, de vragen, de klok, de antwoorden na het onthullen en de stand. Juiste antwoorden staan er nooit vóór de onthulling.', 'Voordat de spelers binnenkomen. Sleep het venster naar de beamer en kies "Volledig scherm"; je eigen scherm houd je voor jezelf.'],
         ['Quiz starten', 'Zet de quiz van gepubliceerd naar live en opent de eerste vraag. Bij een teamquiz worden de teams vergrendeld; teams onder het minimum geven eerst een waarschuwing.', 'Zodra genoeg spelers (en teams) in de lobby staan.'],
         ['Vraag heropenen', 'Zet een gesloten vraag weer open voor antwoorden, met de volledige tijd opnieuw. Kan tot je de uitslag onthult.', 'Als een vraag per ongeluk te vroeg is gesloten.'],
         ['Vraag overslaan', 'Slaat de vraag over: hij telt niet mee voor de scores en verdwijnt uit de onthulling.', 'Bij een vraag die achteraf ongeschikt blijkt (fout, onduidelijk).'],
