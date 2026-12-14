@@ -455,6 +455,7 @@ export class LiveService {
     if (f.q.type === 'MC' && correct.length !== 1) throw new BadRequestException('Een meerkeuzevraag heeft precies één juist antwoord')
     const before = f.q.correct as unknown as string[]
     await this.prisma.question.update({ where: { id: f.q.id }, data: { correct } })
+    await this.prisma.quiz.update({ where: { id: quizId }, data: { editedAt: new Date() } })
     this.audit(quizId, actorId, 'host:override', { questionId: f.q.id, before, after: correct, reason })
     await this.save(quizId, s) // bump version so every client refetches
     return { ok: true }

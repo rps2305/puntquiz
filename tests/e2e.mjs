@@ -95,6 +95,16 @@ const quiz = await host.req('POST', '/quizzes', {
   ],
 })
 await fail(host.req('PUT', `/quizzes/${quiz.id}`, { title: '' }), 400)
+{
+  // The quiz list shows when a quiz was made and last changed; publishing is not a change.
+  const made = await host.req('POST', '/quizzes', { title: 'Datums', rounds: [{ title: 'R', questions: [{ text: 'O?', type: 'OPEN', options: [], correct: ['a'] }] }] })
+  const row = async () => (await host.req('GET', '/quizzes')).find((q) => q.id === made.id)
+  await host.req('POST', `/quizzes/${made.id}/publish`)
+  let r = await row(); assert.ok(Math.abs(Date.parse(r.createdAt) - Date.now()) < 60_000); assert.equal(r.editedAt, null)
+  await host.req('PUT', `/quizzes/${made.id}`, { title: 'Datums 2' })
+  r = await row(); assert.equal(r.title, 'Datums 2'); assert.ok(Date.parse(r.editedAt) >= Date.parse(r.createdAt))
+  await host.req('DELETE', `/quizzes/${made.id}`)
+}
 await fail(new Client('anon').req('GET', '/quizzes'), 401)
 await fail(new Client('anon2').req('GET', `/play/${quiz.joinCode}`), 404) // draft not joinable
 await host.req('POST', `/quizzes/${quiz.id}/publish`)

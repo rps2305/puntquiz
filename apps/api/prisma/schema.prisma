@@ -79,6 +79,8 @@ model Quiz {
   /// {types: PowerUpType[], uses: number} or null = no power-ups (spec §8).
   powerUps      Json?
   createdAt     DateTime        @default(now())
+  /// Last change to the content (not publishing or playing); null = never changed, or unknown for older quizzes.
+  editedAt      DateTime?
   rounds        Round[]
   teams         Team[]
   participations Participation[]

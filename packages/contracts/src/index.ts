@@ -142,6 +142,12 @@ export interface QuizSummaryDto {
   questionCount: number
 }
 
+/** One row of the presenter's quiz list. Dates are ISO strings. */
+export interface QuizListItemDto extends QuizSummaryDto {
+  createdAt: string
+  editedAt: string | null
+}
+
 export interface QuizDetailDto extends QuizSummaryDto {
   rounds: RoundDto[]
 }

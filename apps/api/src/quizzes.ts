@@ -17,7 +17,7 @@ import {
 import type { Response } from 'express'
 import { Prisma } from '@prisma/client'
 import type { Quiz, Round, Question } from '@prisma/client'
-import type { MediaDto, MusicConfigDto, OptionDto, QuestionDto, QuizDetailDto, QuizSummaryDto, RoundDto } from '@puntquiz/contracts'
+import type { MediaDto, MusicConfigDto, OptionDto, QuestionDto, QuizDetailDto, QuizListItemDto, QuizSummaryDto, RoundDto } from '@puntquiz/contracts'
 import { AuthedRequest, HostGuard } from './auth'
 import { MediaItem, embedUrl, validateMedia } from './media'
 import { musicMax, normaliseMusic, validateMusic } from './music'
@@ -231,6 +231,7 @@ export class QuizzesService {
     await this.prisma.quiz.update({
       where: { id },
       data: {
+        editedAt: new Date(),
         title: input.title.trim(),
         description: input.description ?? null,
         mode: input.mode ?? q.mode,
@@ -285,13 +286,17 @@ export class QuizzesController {
   constructor(private quizzes: QuizzesService) {}
 
   @Get()
-  async mine(@Req() req: AuthedRequest) {
+  async mine(@Req() req: AuthedRequest): Promise<QuizListItemDto[]> {
     const list = await this.quizzes.prisma.quiz.findMany({
       where: req.user.isAdmin ? {} : { hostId: req.user.id },
       orderBy: { createdAt: 'desc' },
       include: { rounds: { include: { _count: { select: { questions: true } } } } },
     })
-    return list.map((q) => toSummary(q, q.rounds.reduce((n, r) => n + r._count.questions, 0)))
+    return list.map((q) => ({
+      ...toSummary(q, q.rounds.reduce((n, r) => n + r._count.questions, 0)),
+      createdAt: q.createdAt.toISOString(),
+      editedAt: q.editedAt?.toISOString() ?? null,
+    }))
   }
 
   @Post()

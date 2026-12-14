@@ -10,6 +10,9 @@
         <span class="pill">{{ q.mode === 'TEAM' ? 'Teamquiz' : 'Individueel' }}</span>
         <span class="pill">{{ q.questionCount }} vragen</span>
         <span v-if="q.status !== 'DRAFT'" class="pill gold mono">{{ q.joinCode }}</span>
+        <p class="muted" style="margin: 6px 0 0; font-size: .85rem">
+          Aangemaakt <time :datetime="q.createdAt">{{ when(q.createdAt) }}</time><template v-if="q.editedAt"> · Gewijzigd <time :datetime="q.editedAt">{{ when(q.editedAt) }}</time></template>
+        </p>
       </div>
       <NuxtLink v-if="q.questionCount" class="btn ghost" :to="`/print/${q.id}`" title="Antwoordformulieren vooraf printen">Printen</NuxtLink>
       <NuxtLink v-if="q.status === 'DRAFT' || q.status === 'SCHEDULED'" class="btn ghost" :to="`/quizzes/${q.id}`">Bewerken</NuxtLink>
@@ -20,9 +23,9 @@
   </main>
 </template>
 <script setup lang="ts">
-import type { QuizSummaryDto } from '@puntquiz/contracts'
+import type { QuizListItemDto } from '@puntquiz/contracts'
 const { user, loaded } = useAuth()
-const list = ref<QuizSummaryDto[] | null>(null)
+const list = ref<QuizListItemDto[] | null>(null)
 const err = ref('')
 const statusLabel: Record<string, string> = { DRAFT: 'Concept', SCHEDULED: 'Gepubliceerd', LIVE: 'Live', FINISHED: 'Afgelopen', ARCHIVED: 'Gearchiveerd' }
 async function load() {
@@ -30,7 +33,8 @@ async function load() {
   try { list.value = await api('/quizzes') } catch (e: any) { err.value = e.message }
 }
 const busy = ref(false)
-async function remove(q: QuizSummaryDto) {
+const when = (iso: string) => new Date(iso).toLocaleString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+async function remove(q: QuizListItemDto) {
   const played = q.status === 'FINISHED' ? ' De uitslag en alle antwoorden verdwijnen ook.' : ''
   if (!confirm(`"${q.title}" (code ${q.joinCode}) verwijderen?${played} Dit kan niet ongedaan worden gemaakt.`)) return
   busy.value = true; err.value = ''
