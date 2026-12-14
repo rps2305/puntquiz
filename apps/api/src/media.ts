@@ -59,30 +59,30 @@ export function embedUrl(m: MediaItem): string {
 /** Returns normalised items or an error string. */
 export function validateMedia(raw: unknown): { items: MediaItem[] } | { error: string } {
   if (raw == null) return { items: [] }
-  if (!Array.isArray(raw)) return { error: 'media must be a list' }
-  if (raw.length > MAX_MEDIA_PER_QUESTION) return { error: `max ${MAX_MEDIA_PER_QUESTION} media items per question` }
+  if (!Array.isArray(raw)) return { error: 'media moet een lijst zijn' }
+  if (raw.length > MAX_MEDIA_PER_QUESTION) return { error: `maximaal ${MAX_MEDIA_PER_QUESTION} media-items per vraag` }
   const items: MediaItem[] = []
   for (const [i, r] of raw.entries()) {
     const w = `media ${i + 1}`
     const kind = r?.kind as MediaKind
-    if (kind !== 'image' && kind !== 'audio' && kind !== 'youtube') return { error: `${w}: unknown kind` }
+    if (kind !== 'image' && kind !== 'audio' && kind !== 'youtube') return { error: `${w}: onbekende soort` }
     const players = r.players === undefined ? kind !== 'audio' : !!r.players
     if (kind === 'youtube') {
       const videoId = parseYoutubeId(String(r.videoId ?? r.url ?? ''))
-      if (!videoId) return { error: `${w}: not a valid YouTube link` }
+      if (!videoId) return { error: `${w}: geen geldige YouTube-link` }
       const start = r.start === undefined || r.start === null || r.start === '' ? undefined : Number(r.start)
       const end = r.end === undefined || r.end === null || r.end === '' ? undefined : Number(r.end)
-      for (const v of [start, end]) if (v !== undefined && !(Number.isInteger(v) && v >= 0 && v <= 36000)) return { error: `${w}: start/end must be whole seconds` }
-      if (start !== undefined && end !== undefined && end <= start) return { error: `${w}: end must be after start` }
+      for (const v of [start, end]) if (v !== undefined && !(Number.isInteger(v) && v >= 0 && v <= 36000)) return { error: `${w}: begin en einde moeten hele seconden zijn` }
+      if (start !== undefined && end !== undefined && end <= start) return { error: `${w}: het einde moet na het begin liggen` }
       items.push({ kind, videoId, ...(start ? { start } : {}), ...(end ? { end } : {}), players })
       continue
     }
     if (r.assetId) {
-      if (!/^[0-9a-f-]{36}$/.test(String(r.assetId))) return { error: `${w}: invalid asset` }
+      if (!/^[0-9a-f-]{36}$/.test(String(r.assetId))) return { error: `${w}: ongeldig bestand` }
       items.push({ kind, assetId: String(r.assetId), players })
     } else {
       const url = safeUrl(String(r.url ?? ''))
-      if (!url) return { error: `${w}: give an https:// link or upload a file` }
+      if (!url) return { error: `${w}: geef een https://-link op of upload een bestand` }
       items.push({ kind, url, players })
     }
   }

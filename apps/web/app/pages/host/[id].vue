@@ -27,9 +27,13 @@
               <span class="pill" :class="{ gold: t.members.length >= view.quiz.minTeamSize }">{{ t.members.length }}</span>
               <div class="muted">{{ t.members.map((m) => m.name).join(', ') }}</div>
             </div>
-            <p v-if="view.teamsTooSmall?.length" class="info">Let op, onder het minimum ({{ view.quiz.minTeamSize }}): {{ view.teamsTooSmall.join(', ') }}</p>
+            <p v-if="view.teamsTooSmall?.length && !warn" class="info">Let op, onder het minimum ({{ view.quiz.minTeamSize }}): {{ view.teamsTooSmall.join(', ') }}</p>
           </template>
-          <button :disabled="busy || !view.participants" @click="start()">Quiz starten</button>
+          <div v-if="warn" class="stack" role="alert">
+            <p class="info">Deze teams zijn kleiner dan het minimum: {{ warn.join(', ') }}. Toch starten?</p>
+            <div class="row"><button class="danger" :disabled="busy" @click="start(true)">Toch starten</button><button class="ghost" @click="warn = null">Annuleren</button></div>
+          </div>
+          <button v-else :disabled="busy || !view.participants" @click="start()">Quiz starten</button>
         </div>
       </div>
 
@@ -198,11 +202,6 @@
 
       <div v-if="live.showStandings || live.phase === 'FINISHED'" class="card"><h2>Stand</h2><Standings :data="standings" /></div>
       <details v-else-if="standings?.gradedQuestions"><summary>Stand (alleen voor jou)</summary><Standings :data="standings" /></details>
-
-      <div v-if="warn" class="card stack">
-        <p class="info">Deze teams zijn kleiner dan het minimum: {{ warn.join(', ') }}. Toch starten?</p>
-        <div class="row"><button class="danger" @click="start(true)">Toch starten</button><button class="ghost" @click="warn = null">Annuleren</button></div>
-      </div>
     </template>
   </main>
 </template>
@@ -270,7 +269,8 @@ async function act(a: string, force = false, round?: number) {
     else err.value = e.message
   } finally { busy.value = false }
 }
-const start = (force = false) => act('start', force === true).then(() => (warn.value = null))
+// act() fills `warn` when the server asks for confirmation, so clear it before the call, not after.
+const start = (force = false) => { warn.value = null; return act('start', force === true) }
 function skip() { if (confirm('Deze vraag overslaan? Hij telt niet mee voor de scores.')) act('skip') }
 const fix = ref<{ id: string; type: string; correct: string[]; reason: string } | null>(null)
 function startFix(q: any) { fix.value = { id: q.id, type: q.type, correct: [...(q.correct ?? [])], reason: '' } }

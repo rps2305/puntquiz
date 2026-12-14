@@ -25,7 +25,7 @@ import { BoardRow, RoundItem, finalMail, roundMail } from './mail.templates'
 import { FullQuiz, toQuestionDto, toSummary } from './quizzes'
 import { EXTRA_TIME_MS, PowerUpType, SCORE_MODIFIERS, cannotUse, fiftyFiftyHidden, modScore, normaliseSettings } from './powerups'
 import { MusicConfig, musicMax, musicScore, resolveTeamMusic } from './music'
-import { assignGraders, autoGradeOpen, isCorrect, normOpen, rankRows, resolveTeamAnswer, resolveTeamOpen } from './scoring'
+import { assignGraders, autoGradeOpen, isCorrect, personalOpenCorrect, rankRows, resolveTeamAnswer, resolveTeamOpen } from './scoring'
 
 interface Flat {
   round: Round
@@ -82,7 +82,7 @@ export class LiveService {
 
   async quiz(id: string): Promise<FullQuiz> {
     const q = await this.prisma.quiz.findUnique({ where: { id }, include: { rounds: { include: { questions: true } } } })
-    if (!q) throw new NotFoundException('Quiz not found')
+    if (!q) throw new NotFoundException('Quiz niet gevonden')
     return q
   }
 
@@ -138,7 +138,7 @@ export class LiveService {
       where: { joinCode: code.trim().toUpperCase() },
       include: { rounds: { include: { _count: { select: { questions: true } } } } },
     })
-    if (!quiz || quiz.status === 'DRAFT' || quiz.status === 'ARCHIVED') throw new NotFoundException('Quiz not found')
+    if (!quiz || quiz.status === 'DRAFT' || quiz.status === 'ARCHIVED') throw new NotFoundException('Quiz niet gevonden')
     return quiz
   }
 
@@ -147,9 +147,9 @@ export class LiveService {
     const existing = await this.prisma.participation.findUnique({ where: { quizId_userId: { quizId: quiz.id, userId } } })
     if (existing) return { quizId: quiz.id, participationId: existing.id }
     const s = await this.state(quiz.id)
-    if (quiz.status === 'FINISHED') throw new BadRequestException('This quiz has finished')
+    if (quiz.status === 'FINISHED') throw new BadRequestException('Deze quiz is al afgelopen')
     if (quiz.mode === 'TEAM' && s.phase !== 'LOBBY')
-      throw new BadRequestException('Teams are locked: this quiz has already started')
+      throw new BadRequestException('Deze quiz is al begonnen; je kunt niet meer aan een team meedoen')
     const p = await this.prisma.participation.create({ data: { quizId: quiz.id, userId } })
     this.gateway.emitChanged(quiz.id, s.version)
     return { quizId: quiz.id, participationId: p.id }
@@ -157,12 +157,12 @@ export class LiveService {
 
   private async lobbyGuard(quizId: string, userId: string) {
     const quiz = await this.prisma.quiz.findUnique({ where: { id: quizId } })
-    if (!quiz) throw new NotFoundException('Quiz not found')
-    if (quiz.mode !== 'TEAM') throw new BadRequestException('This is an individual quiz')
+    if (!quiz) throw new NotFoundException('Quiz niet gevonden')
+    if (quiz.mode !== 'TEAM') throw new BadRequestException('Dit is een individuele quiz, zonder teams')
     const s = await this.state(quizId)
-    if (s.phase !== 'LOBBY') throw new BadRequestException('Teams are locked once the quiz has started')
+    if (s.phase !== 'LOBBY') throw new BadRequestException('De teams liggen vast zodra de quiz begonnen is')
     const part = await this.prisma.participation.findUnique({ where: { quizId_userId: { quizId, userId } } })
-    if (!part) throw new ForbiddenException('Join the quiz first')
+    if (!part) throw new ForbiddenException('Doe eerst mee aan de quiz')
     return { quiz, part, s }
   }
 
@@ -173,12 +173,12 @@ export class LiveService {
   async createTeam(quizId: string, userId: string, name: string) {
     const { part, s } = await this.lobbyGuard(quizId, userId)
     const clean = String(name ?? '').trim().slice(0, 30)
-    if (clean.length < 2) throw new BadRequestException('Team name must be at least 2 characters')
+    if (clean.length < 2) throw new BadRequestException('Een teamnaam heeft minstens 2 tekens')
     try {
       const team = await this.prisma.team.create({ data: { quizId, name: clean } })
       await this.prisma.participation.update({ where: { id: part.id }, data: { teamId: team.id } })
     } catch (e) {
-      if ((e as { code?: string }).code === 'P2002') throw new ConflictException('That team name is taken')
+      if ((e as { code?: string }).code === 'P2002') throw new ConflictException('Die teamnaam is al bezet')
       throw e
     }
     await this.pruneEmptyTeams(quizId)
@@ -188,8 +188,8 @@ export class LiveService {
   async joinTeam(quizId: string, userId: string, teamId: string) {
     const { quiz, part, s } = await this.lobbyGuard(quizId, userId)
     const team = await this.prisma.team.findFirst({ where: { id: teamId, quizId }, include: { _count: { select: { participations: true } } } })
-    if (!team) throw new NotFoundException('Team not found')
-    if (part.teamId !== team.id && team._count.participations >= quiz.maxTeamSize) throw new BadRequestException('Team is full')
+    if (!team) throw new NotFoundException('Team niet gevonden')
+    if (part.teamId !== team.id && team._count.participations >= quiz.maxTeamSize) throw new BadRequestException('Dit team zit vol')
     await this.prisma.participation.update({ where: { id: part.id }, data: { teamId } })
     await this.pruneEmptyTeams(quizId)
     this.gateway.emitChanged(quizId, s.version)
@@ -257,25 +257,31 @@ export class LiveService {
     const eff: HostAction = action === 'reveal' && s.phase === 'GRADING' && s.activePicture != null ? 'reveal_picture' : action
     switch (eff) {
       case 'start': {
-        if (s.phase !== 'LOBBY') throw bad('Quiz already started')
-        if (quiz.status !== 'SCHEDULED') throw bad('Publish the quiz first')
-        if (!flat.length) throw bad('Quiz has no questions')
+        if (s.phase !== 'LOBBY') throw bad('De quiz is al begonnen')
+        if (quiz.status !== 'SCHEDULED') throw bad('Publiceer de quiz eerst')
+        if (!flat.length) throw bad('De quiz heeft nog geen vragen')
         const warn = await this.teamWarnings(quiz)
-        if (warn.length && !force) throw new ConflictException({ message: 'Teams below minimum size', warnings: warn })
+        if (warn.length && !force) throw new ConflictException({ message: 'Er zijn teams kleiner dan het minimum', warnings: warn })
         await this.prisma.quiz.update({ where: { id: quizId }, data: { status: 'LIVE' } })
         ns = open(seq[0], withPictures(s, seq[0]))
         break
       }
       case 'close': {
-        if (s.phase !== 'QUESTION_OPEN') throw bad('No open question')
+        if (s.phase !== 'QUESTION_OPEN') throw bad('Er staat geen vraag open')
         ns = { ...s, phase: 'QUESTION_CLOSED', closedAt: now, deadline: null, timedOut: false }
         break
       }
       case 'next': {
-        if (s.phase !== 'QUESTION_CLOSED' && s.phase !== 'REVEAL') throw bad('Close the current question first')
+        if (s.phase !== 'QUESTION_CLOSED' && s.phase !== 'REVEAL') throw bad('Sluit eerst de huidige vraag')
         const idx = seq.findIndex((f) => f.q.id === s.questionId)
         const nxt = seq[idx + 1]
-        if (!nxt && (s.pictures ?? []).some((p) => !p.revealed)) throw bad('Reveal the picture round(s) first')
+        if (!nxt && (s.pictures ?? []).some((p) => !p.revealed)) throw bad('Onthul eerst de beeldronde(s)')
+        // Once play moves on, this question (or round) can no longer be revealed, so its open answers must be judged first.
+        if (cur && (quiz.revealMode !== 'ROUND' || nxt?.roundIndex !== cur.roundIndex)) {
+          const leaving = flat.filter((f) => (quiz.revealMode === 'ROUND' ? f.roundIndex === cur.roundIndex : f.q.id === cur.q.id))
+          const open = await this.prepareGrading(quizId, leaving, new Set(s.skipped ?? []))
+          if (open > 0) throw bad(`Nog ${open} open antwoord(en) niet beoordeeld. Onthul eerst de ${quiz.revealMode === 'ROUND' ? 'ronde' : 'vraag'}.`)
+        }
         if (!nxt) {
           await this.prisma.quiz.update({ where: { id: quizId }, data: { status: 'FINISHED', finishedAt: new Date() } })
           ns = { ...s, phase: 'FINISHED', showStandings: true, revealScope: null, deadline: null }
@@ -289,7 +295,7 @@ export class LiveService {
       case 'reveal': {
         const wasOpen = s.phase === 'QUESTION_OPEN'
         if (!cur || (!(wasOpen && action === 'force_reveal') && s.phase !== 'QUESTION_CLOSED' && s.phase !== 'REVEAL' && s.phase !== 'GRADING'))
-          throw bad('Close the current question first')
+          throw bad('Sluit eerst de huidige vraag')
         const scope = quiz.revealMode === 'ROUND' ? 'round' : 'question'
         const inScopeOf = (f: Flat) => (scope === 'round' ? f.roundIndex === cur.roundIndex && f.questionIndex <= cur.questionIndex : f.q.id === cur.q.id)
         // Open questions: peer review first. Standings only count graded answers (spec §6), so reveal waits for it.
@@ -299,7 +305,7 @@ export class LiveService {
             ns = { ...s, phase: 'GRADING', revealScope: null, ...(wasOpen ? { closedAt: now, deadline: null } : {}) }
             break
           }
-          if (!force) throw bad(`${pending} answer(s) still need grading`)
+          if (!force) throw bad(`Nog ${pending} antwoord(en) te beoordelen`)
           await this.prisma.grade.updateMany({
             where: { quizId, verdict: null, questionId: { in: flat.filter(inScopeOf).map((f) => f.q.id) } },
             data: { verdict: false, source: 'DEFAULT', gradedAt: new Date() },
@@ -327,17 +333,17 @@ export class LiveService {
       case 'close_picture': {
         const pics = s.pictures ?? []
         const p = pics.find((x) => (roundParam == null ? !x.closed : x.roundIndex === roundParam) && !x.closed)
-        if (!p) throw bad('No open picture round')
+        if (!p) throw bad('Er staat geen beeldronde open')
         ns = { ...s, pictures: pics.map((x) => (x === p ? { ...x, closed: true } : x)) }
         break
       }
       case 'reveal_picture': {
         // Allowed between questions only, so a running question timer is never disturbed.
-        if (!cur || (s.phase !== 'QUESTION_CLOSED' && s.phase !== 'REVEAL' && s.phase !== 'GRADING')) throw bad('Close the current question first')
+        if (!cur || (s.phase !== 'QUESTION_CLOSED' && s.phase !== 'REVEAL' && s.phase !== 'GRADING')) throw bad('Sluit eerst de huidige vraag')
         const pics = s.pictures ?? []
         const target = roundParam ?? s.activePicture ?? pics.find((x) => !x.revealed)?.roundIndex
         const p = pics.find((x) => x.roundIndex === target && !x.revealed)
-        if (!p) throw bad('No picture round to reveal')
+        if (!p) throw bad('Er is geen beeldronde om te onthullen')
         const scopeFlat = flat.filter((f) => f.roundIndex === p.roundIndex)
         const skipSet = new Set(s.skipped ?? [])
         const pendingPic = await this.prepareGrading(quizId, scopeFlat, skipSet)
@@ -347,7 +353,7 @@ export class LiveService {
             ns = { ...s, phase: 'GRADING', activePicture: p.roundIndex, revealScope: null, pictures: closedPics }
             break
           }
-          if (!force) throw bad(`${pendingPic} answer(s) still need grading`)
+          if (!force) throw bad(`Nog ${pendingPic} antwoord(en) te beoordelen`)
           await this.prisma.grade.updateMany({ where: { quizId, verdict: null, questionId: { in: scopeFlat.map((f) => f.q.id) } }, data: { verdict: false, source: 'DEFAULT', gradedAt: new Date() } })
         }
         const revealedNow = new Set(await this.revealedIds(quizId))
@@ -361,14 +367,14 @@ export class LiveService {
       }
       case 'reopen': {
         // Only before the answer was revealed: after that, scores are already visible to players.
-        if (!cur || s.phase !== 'QUESTION_CLOSED') throw bad('Only a closed question can be reopened')
-        if ((await this.revealedIds(quizId)).includes(cur.q.id)) throw bad('This question was already revealed')
+        if (!cur || s.phase !== 'QUESTION_CLOSED') throw bad('Alleen een gesloten vraag kan weer open')
+        if ((await this.revealedIds(quizId)).includes(cur.q.id)) throw bad('Deze vraag is al onthuld')
         await this.prisma.grade.deleteMany({ where: { quizId, questionId: cur.q.id } }) // answers can change again: judge afresh
         ns = { ...open(cur, s), skipped: (s.skipped ?? []).filter((x) => x !== cur.q.id) }
         break
       }
       case 'skip': {
-        if (!cur || (s.phase !== 'QUESTION_OPEN' && s.phase !== 'QUESTION_CLOSED')) throw bad('No question to skip')
+        if (!cur || (s.phase !== 'QUESTION_OPEN' && s.phase !== 'QUESTION_CLOSED')) throw bad('Er is geen vraag om over te slaan')
         // A skipped question never counts, so power-ups spent on it are refunded.
         await this.prisma.powerUpUse.deleteMany({ where: { quizId, questionId: cur.q.id } })
         ns = {
@@ -384,12 +390,12 @@ export class LiveService {
         ns = { ...s, showStandings: !s.showStandings }
         break
       case 'break': {
-        if (s.phase !== 'QUESTION_CLOSED' && s.phase !== 'REVEAL') throw bad('A break can only start between questions')
+        if (s.phase !== 'QUESTION_CLOSED' && s.phase !== 'REVEAL') throw bad('Een onderbreking kan alleen tussen twee vragen')
         ns = { ...s, phase: 'BREAK', pausedFrom: s.phase }
         break
       }
       case 'pause': {
-        if (s.phase === 'LOBBY' || s.phase === 'FINISHED' || s.phase === 'PAUSED' || s.phase === 'BREAK') throw bad('Cannot pause now')
+        if (s.phase === 'LOBBY' || s.phase === 'FINISHED' || s.phase === 'PAUSED' || s.phase === 'BREAK') throw bad('Pauzeren kan nu niet')
         ns = {
           ...s,
           phase: 'PAUSED',
@@ -400,7 +406,7 @@ export class LiveService {
         break
       }
       case 'resume': {
-        if ((s.phase !== 'PAUSED' && s.phase !== 'BREAK') || !s.pausedFrom) throw bad('Nothing to resume')
+        if ((s.phase !== 'PAUSED' && s.phase !== 'BREAK') || !s.pausedFrom) throw bad('Er is niets om te hervatten')
         const back = s.pausedFrom
         ns = {
           ...s,
@@ -412,16 +418,18 @@ export class LiveService {
         break
       }
       case 'end': {
-        if (s.phase === 'LOBBY' || s.phase === 'FINISHED') throw bad('Quiz is not running')
+        if (s.phase === 'LOBBY' || s.phase === 'FINISHED') throw bad('De quiz is niet bezig')
         await this.prisma.quiz.update({ where: { id: quizId }, data: { status: 'FINISHED', finishedAt: new Date() } })
         await this.redis.setJson(revealedKey(quizId), flat.map((f) => f.q.id))
+        // Ending early: exact matches still count, whatever nobody judged counts as wrong.
+        await this.prepareGrading(quizId, flat, new Set(s.skipped ?? []))
         await this.prisma.grade.updateMany({ where: { quizId, verdict: null }, data: { verdict: false, source: 'DEFAULT', gradedAt: new Date() } })
         mailAfter = () => this.mailFinal(quizId)
         ns = { ...s, phase: 'FINISHED', deadline: null, remainingMs: null, showStandings: true, revealScope: null, closedAt: s.closedAt ?? now }
         break
       }
       default:
-        throw bad('Unknown action')
+        throw bad('Onbekende actie')
     }
     this.audit(quizId, actorId, `host:${action}`, { force })
     const saved = await this.save(quizId, ns)
@@ -434,16 +442,16 @@ export class LiveService {
   async overrideCorrect(quizId: string, actorId: string, b: { questionId: string; correct: string[]; reason: string }) {
     const quiz = await this.quiz(quizId)
     const f = flatten(quiz).find((x) => x.q.id === b?.questionId)
-    if (!f) throw new NotFoundException('Question not found')
-    if (f.q.type !== 'MC' && f.q.type !== 'MULTI') throw new BadRequestException('Open answers use the grade override; music scores follow the accepted answers')
+    if (!f) throw new NotFoundException('Vraag niet gevonden')
+    if (f.q.type !== 'MC' && f.q.type !== 'MULTI') throw new BadRequestException('Corrigeer open antwoorden via de beoordelingen; muziekscores volgen de geaccepteerde antwoorden')
     const s = await this.state(quizId)
-    if (s.phase === 'LOBBY') throw new BadRequestException('Quiz has not started')
+    if (s.phase === 'LOBBY') throw new BadRequestException('De quiz is nog niet begonnen')
     const reason = String(b.reason ?? '').trim()
-    if (reason.length < 3) throw new BadRequestException('A reason is required (it is logged)')
+    if (reason.length < 3) throw new BadRequestException('Geef een reden op (die wordt gelogd)')
     const ids = (f.q.options as unknown as { id: string }[]).map((o) => o.id)
     const correct = [...new Set(b.correct ?? [])]
-    if (!correct.length || correct.some((c) => !ids.includes(c))) throw new BadRequestException('Choose valid correct options')
-    if (f.q.type === 'MC' && correct.length !== 1) throw new BadRequestException('Multiple choice has exactly one correct option')
+    if (!correct.length || correct.some((c) => !ids.includes(c))) throw new BadRequestException('Kies geldige juiste antwoorden')
+    if (f.q.type === 'MC' && correct.length !== 1) throw new BadRequestException('Een meerkeuzevraag heeft precies één juist antwoord')
     const before = f.q.correct as unknown as string[]
     await this.prisma.question.update({ where: { id: f.q.id }, data: { correct } })
     this.audit(quizId, actorId, 'host:override', { questionId: f.q.id, before, after: correct, reason })
@@ -455,7 +463,7 @@ export class LiveService {
 
   async submitAnswer(quizId: string, userId: string, body: { questionId: string; selected: string[]; answeredAt?: number }) {
     const part = await this.prisma.participation.findUnique({ where: { quizId_userId: { quizId, userId } } })
-    if (!part) throw new ForbiddenException('Join the quiz first')
+    if (!part) throw new ForbiddenException('Doe eerst mee aan de quiz')
     const s = await this.state(quizId)
     const now = Date.now()
     // A picture round question can be answered at any time while its sheet is open (not only when it is the current question).
@@ -464,12 +472,12 @@ export class LiveService {
     let isPicture = false
     if (pic) {
       const p = (s.pictures ?? []).find((x) => x.roundIndex === pic.roundIndex)
-      if (!p) throw new BadRequestException('This picture round has not started yet')
-      if (p.closed || p.revealed) throw new BadRequestException('This picture round is closed')
-      if (s.phase === 'LOBBY' || s.phase === 'FINISHED') throw new BadRequestException('Not available now')
+      if (!p) throw new BadRequestException('Deze beeldronde is nog niet begonnen')
+      if (p.closed || p.revealed) throw new BadRequestException('Deze beeldronde is gesloten')
+      if (s.phase === 'LOBBY' || s.phase === 'FINISHED') throw new BadRequestException('Dit kan nu niet')
       isPicture = true
-    } else if (s.questionId !== body.questionId) throw new BadRequestException('That question is not current')
-    if (s.phase === 'PAUSED') throw new BadRequestException('The quiz is paused')
+    } else if (s.questionId !== body.questionId) throw new BadRequestException('Die vraag is niet meer aan de beurt')
+    if (s.phase === 'PAUSED') throw new BadRequestException('De quiz is gepauzeerd')
 
     let acceptedAt = now
     if (isPicture || s.phase === 'QUESTION_OPEN') {
@@ -493,33 +501,33 @@ export class LiveService {
       // 60s reconnect grace (spec §15): the answer was given before close but delivered late.
       acceptedAt = Math.max(body.answeredAt, s.openedAt ?? 0)
     } else {
-      throw new BadRequestException('This question is closed')
+      throw new BadRequestException('Deze vraag is al gesloten')
     }
 
     const quiz = await this.quiz(quizId)
     const f = flatten(quiz).find((x) => x.q.id === body.questionId)
-    if (!f) throw new NotFoundException('Question not found')
+    if (!f) throw new NotFoundException('Vraag niet gevonden')
     let sel: string[]
     if (f.q.type === 'MUSIC') {
       // Positional [artist, title, year]; each part is optional but at least one must be filled.
       const [artist = '', title = '', yearRaw = ''] = (body.selected ?? []).slice(0, 3).map((x) => String(x ?? '').trim().slice(0, 100))
       const year = yearRaw.replace(/\D/g, '').slice(0, 4)
-      if (!artist && !title && !year) throw new BadRequestException('Type an answer')
+      if (!artist && !title && !year) throw new BadRequestException('Typ een antwoord')
       sel = [artist, title, year]
     } else if (f.q.type === 'OPEN') {
       const text = String(body.selected?.[0] ?? '').trim().slice(0, 200)
-      if (!text) throw new BadRequestException('Type an answer')
+      if (!text) throw new BadRequestException('Typ een antwoord')
       sel = [text]
     } else {
       const ids = (f.q.options as unknown as { id: string }[]).map((o) => o.id)
       sel = [...new Set(body.selected ?? [])]
-      if (sel.some((x) => !ids.includes(x))) throw new BadRequestException('Unknown option')
-      if (f.q.type === 'MC' && sel.length > 1) throw new BadRequestException('Select exactly one option')
+      if (sel.some((x) => !ids.includes(x))) throw new BadRequestException('Onbekende antwoordoptie')
+      if (f.q.type === 'MC' && sel.length > 1) throw new BadRequestException('Kies precies één antwoord')
       if (sel.length && (await this.prisma.powerUpUse.count({ where: { ownerKey: this.ownerKey(part), questionId: f.q.id, type: 'FIFTY' } })) > 0) {
         const hidden = fiftyFiftyHidden(ids, (f.q.correct as unknown as string[])[0], `${this.ownerKey(part)}:${f.q.id}`)
-        if (sel.some((x) => hidden.includes(x))) throw new BadRequestException('That option was removed by 50/50')
+        if (sel.some((x) => hidden.includes(x))) throw new BadRequestException('Die optie is weggestreept door 50/50')
       }
-      if (sel.length === 0) throw new BadRequestException('Select at least one option')
+      if (sel.length === 0) throw new BadRequestException('Kies minstens één antwoord')
     }
 
     const submittedAt = new Date(acceptedAt)
@@ -586,11 +594,11 @@ export class LiveService {
 
   async submitGrade(quizId: string, userId: string, gradeId: string, verdict: boolean) {
     const part = await this.prisma.participation.findUnique({ where: { quizId_userId: { quizId, userId } } })
-    if (!part) throw new ForbiddenException('Join the quiz first')
+    if (!part) throw new ForbiddenException('Doe eerst mee aan de quiz')
     const s = await this.state(quizId)
-    if (s.phase !== 'GRADING') throw new BadRequestException('Grading is not open')
+    if (s.phase !== 'GRADING') throw new BadRequestException('Beoordelen kan nu niet')
     const g = await this.prisma.grade.findFirst({ where: { id: gradeId, quizId } })
-    if (!g || g.graderKey !== (part.teamId ?? part.id)) throw new ForbiddenException('This answer is not assigned to you')
+    if (!g || g.graderKey !== (part.teamId ?? part.id)) throw new ForbiddenException('Dit antwoord is niet aan jou toegewezen')
     if (g.source === 'HOST') return { ok: true } // the quizmaster already decided
     await this.prisma.grade.update({ where: { id: g.id }, data: { verdict: !!verdict, source: 'PEER', gradedAt: new Date() } })
     this.audit(quizId, userId, 'grade', { gradeId, verdict: !!verdict })
@@ -601,7 +609,7 @@ export class LiveService {
   /** Quizmaster can always correct a grade (spec §7); recorded in the audit log. */
   async hostGrade(quizId: string, actorId: string, gradeId: string, verdict: boolean, reason?: string) {
     const g = await this.prisma.grade.findFirst({ where: { id: gradeId, quizId } })
-    if (!g) throw new NotFoundException('Grade not found')
+    if (!g) throw new NotFoundException('Beoordeling niet gevonden')
     await this.prisma.grade.update({ where: { id: g.id }, data: { verdict: !!verdict, source: 'HOST', gradedAt: new Date() } })
     this.audit(quizId, actorId, 'host:grade', { gradeId, before: g.verdict, after: !!verdict, reason: reason ?? null })
     this.gateway.emitChanged(quizId, (await this.state(quizId)).version)
@@ -612,8 +620,8 @@ export class LiveService {
 
   async setEmailPref(quizId: string, userId: string, enabled: boolean) {
     const part = await this.prisma.participation.findUnique({ where: { quizId_userId: { quizId, userId } }, include: { user: true } })
-    if (!part) throw new ForbiddenException('Join the quiz first')
-    if (enabled && (part.user.isGuest || !part.user.email)) throw new BadRequestException('You need an account with an e-mail address to receive results')
+    if (!part) throw new ForbiddenException('Doe eerst mee aan de quiz')
+    if (enabled && (part.user.isGuest || !part.user.email)) throw new BadRequestException('Je hebt een account met e-mailadres nodig om uitslagen te ontvangen')
     await this.prisma.participation.update({ where: { id: part.id }, data: { emailResults: !!enabled } })
     return { emailResults: !!enabled }
   }
@@ -659,8 +667,7 @@ export class LiveService {
         }
         if (f.q.type === 'OPEN') {
           const g = grades.find((x) => x.questionId === f.q.id && x.gradeeKey === (p.teamId ?? p.id))
-          const ownOk = !p.teamId || (!!mine?.[0] && !!g && normOpen(mine[0]) === normOpen(g.answer))
-          return { text: f.q.text, correct, mine, myCorrect: g?.verdict === true && ownOk, team: g ? [g.answer] : null, teamCorrect: p.teamId ? g?.verdict === true : null }
+          return { text: f.q.text, correct, mine, myCorrect: personalOpenCorrect(correct, mine?.[0], g), team: g ? [g.answer] : null, teamCorrect: p.teamId ? g?.verdict === true : null }
         }
         const team = p.teamId
           ? resolveTeamAnswer(qa.filter((a) => a.participation.teamId === p.teamId).map((a) => ({ selected: a.selected as unknown as string[], submittedAt: a.submittedAt.getTime() })))?.answer ?? null
@@ -700,11 +707,11 @@ export class LiveService {
 
   async usePowerUp(quizId: string, userId: string, type: PowerUpType) {
     const part = await this.prisma.participation.findUnique({ where: { quizId_userId: { quizId, userId } } })
-    if (!part) throw new ForbiddenException('Join the quiz first')
+    if (!part) throw new ForbiddenException('Doe eerst mee aan de quiz')
     const quiz = await this.quiz(quizId)
     const s = await this.state(quizId)
     const f = flatten(quiz).find((x) => x.q.id === s.questionId)
-    if (!f || s.phase !== 'QUESTION_OPEN') throw new BadRequestException('Power-ups can only be used while a question is open')
+    if (!f || s.phase !== 'QUESTION_OPEN') throw new BadRequestException('Een power-up kan alleen zolang de vraag open staat')
     const owner = this.ownerKey(part)
     const mine = await this.prisma.powerUpUse.findMany({ where: { ownerKey: owner, quizId } })
     const err = cannotUse({
@@ -720,7 +727,7 @@ export class LiveService {
     try {
       await this.prisma.powerUpUse.create({ data: { quizId, ownerKey: owner, actorId: part.id, questionId: f.q.id, type } })
     } catch (e) {
-      if ((e as { code?: string }).code === 'P2002') throw new BadRequestException('Already used on this question')
+      if ((e as { code?: string }).code === 'P2002') throw new BadRequestException('Al gebruikt bij deze vraag')
       throw e
     }
     this.audit(quizId, userId, 'powerup', { type, questionId: f.q.id, owner })
@@ -790,7 +797,7 @@ export class LiveService {
     const flat = flatten(quiz)
     const s = await this.state(quizId)
     const part = await this.prisma.participation.findUnique({ where: { quizId_userId: { quizId, userId } } })
-    if (!part && !asHost) throw new ForbiddenException('Join the quiz first')
+    if (!part && !asHost) throw new ForbiddenException('Doe eerst mee aan de quiz')
 
     const cur = flat.find((f) => f.q.id === s.questionId)
     const revealedIds = new Set(await this.revealedIds(quizId))
@@ -837,11 +844,10 @@ export class LiveService {
         }
         if (f.q.type === 'OPEN') {
           const g = part ? grades.find((x) => x.questionId === f.q.id && x.gradeeKey === (part.teamId ?? part.id)) : undefined
-          const ownOk = !part?.teamId || (!!mySel?.[0] && !!g && normOpen(mySel[0]) === normOpen(g.answer))
           return {
             question: toQuestionDto(f.q, true),
             myAnswer: mySel,
-            myCorrect: part ? g?.verdict === true && ownOk : null,
+            myCorrect: part ? personalOpenCorrect(correct, mySel?.[0], g) : null,
             teamAnswer: g ? [g.answer] : null,
             teamCorrect: part?.teamId ? g?.verdict === true : null,
             histogram: {},
@@ -1055,9 +1061,8 @@ export class LiveService {
         if (!a) return 0
         const sel = a.selected as unknown as string[]
         if (f.q.type === 'OPEN') {
-          // Peer-reviewed: judged once per team; a teammate scores personally only if their own answer is the judged one.
-          const g = gmap.get(`${f.q.id}:${p.teamId ?? p.id}`)
-          return g?.verdict === true && (!p.teamId || normOpen(sel[0] ?? '') === normOpen(g.answer)) ? f.q.points : 0
+          // Judged once per team. A teammate's own answer counts when it is the judged one, or matches an accepted answer.
+          return personalOpenCorrect(correct, sel[0], gmap.get(`${f.q.id}:${p.teamId ?? p.id}`)) ? f.q.points : 0
         }
         if (f.q.type === 'MUSIC') return musicScore(cfg, sel).points // independent parts, fractional points
         return isCorrect(correct, sel) ? f.q.points : 0

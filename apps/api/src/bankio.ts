@@ -105,26 +105,26 @@ export function resolveCorrect(tokens: string[], options: { id: string; text: st
 
 /** Validate/normalise one candidate; returns an error message or null. */
 export function validateBank(x: BankInput): string | null {
-  if (!x.text?.trim()) return 'text is required'
-  if (x.text.length > 500) return 'text is too long (max 500)'
+  if (!x.text?.trim()) return 'de vraagtekst ontbreekt'
+  if (x.text.length > 500) return 'de vraagtekst is te lang (max 500 tekens)'
   const mv = validateMedia(x.media)
   if ('error' in mv) return mv.error
-  if (x.type !== 'MC' && x.type !== 'MULTI' && x.type !== 'OPEN' && x.type !== 'MUSIC') return 'type must be MC, MULTI, OPEN or MUSIC'
+  if (x.type !== 'MC' && x.type !== 'MULTI' && x.type !== 'OPEN' && x.type !== 'MUSIC') return 'het type moet MC, MULTI, OPEN of MUSIC zijn'
   if (x.type === 'MUSIC') return validateMusic(x.config)
   if (x.type === 'OPEN') {
-    if (!x.correct.length || x.correct.length > 10 || x.correct.some((a) => !a.trim() || a.length > 100)) return 'OPEN needs 1-10 accepted answers (max 100 chars)'
-    if (x.points !== undefined && !(x.points >= 0 && x.points <= 1000)) return 'invalid points'
-    if (x.seconds !== undefined && !(x.seconds >= 5 && x.seconds <= 600)) return 'seconds must be 5-600'
+    if (!x.correct.length || x.correct.length > 10 || x.correct.some((a) => !a.trim() || a.length > 100)) return 'een open vraag heeft 1 tot 10 geaccepteerde antwoorden nodig (max 100 tekens)'
+    if (x.points !== undefined && !(x.points >= 0 && x.points <= 1000)) return 'ongeldig aantal punten'
+    if (x.seconds !== undefined && !(x.seconds >= 5 && x.seconds <= 600)) return 'de tijd moet tussen 5 en 600 seconden liggen'
     return null
   }
-  if (x.options.length < 2 || x.options.length > MAX_OPTIONS) return `needs 2 to ${MAX_OPTIONS} options`
-  if (x.options.some((o) => !o.text?.trim())) return 'empty option'
-  if (new Set(x.options.map((o) => normalizeText(o.text))).size !== x.options.length) return 'duplicate options'
-  if (!x.correct.length || x.correct.some((c) => !x.options.some((o) => o.id === c))) return 'mark at least one correct option'
-  if (x.type === 'MC' && x.correct.length !== 1) return 'MC has exactly one correct option (use MULTI for several)'
-  if (x.points !== undefined && !(x.points >= 0 && x.points <= 1000)) return 'invalid points'
-  if (x.seconds !== undefined && !(x.seconds >= 5 && x.seconds <= 600)) return 'seconds must be 5-600'
-  if (x.difficulty != null && ![1, 2, 3].includes(x.difficulty)) return 'difficulty must be 1-3'
+  if (x.options.length < 2 || x.options.length > MAX_OPTIONS) return `2 tot ${MAX_OPTIONS} antwoordopties nodig`
+  if (x.options.some((o) => !o.text?.trim())) return 'een antwoordoptie is leeg'
+  if (new Set(x.options.map((o) => normalizeText(o.text))).size !== x.options.length) return 'er staan dubbele antwoordopties in'
+  if (!x.correct.length || x.correct.some((c) => !x.options.some((o) => o.id === c))) return 'markeer minstens één juist antwoord'
+  if (x.type === 'MC' && x.correct.length !== 1) return 'MC heeft precies één juist antwoord (gebruik MULTI voor meer)'
+  if (x.points !== undefined && !(x.points >= 0 && x.points <= 1000)) return 'ongeldig aantal punten'
+  if (x.seconds !== undefined && !(x.seconds >= 5 && x.seconds <= 600)) return 'de tijd moet tussen 5 en 600 seconden liggen'
+  if (x.difficulty != null && ![1, 2, 3].includes(x.difficulty)) return 'de moeilijkheid moet 1, 2 of 3 zijn'
   return null
 }
 
@@ -144,7 +144,7 @@ export function rowsToQuestions(table: string[][]): ParseResult {
     return ALIASES[k] ?? k
   })
   if (!header.includes('text')) {
-    result.errors.push({ row: 1, message: 'missing "text" (or "vraag") column' })
+    result.errors.push({ row: 1, message: 'de kolom "text" (of "vraag") ontbreekt' })
     return result
   }
   table.slice(1).forEach((cells, i) => {
@@ -186,7 +186,7 @@ export function jsonToQuestions(raw: unknown): ParseResult {
   const result: ParseResult = { items: [], errors: [] }
   const list = Array.isArray(raw) ? raw : (raw as { questions?: unknown })?.questions
   if (!Array.isArray(list)) {
-    result.errors.push({ row: 0, message: 'expected an array of questions or {"questions": [...]}' })
+    result.errors.push({ row: 0, message: 'verwacht een lijst met vragen of {"questions": [...]}' })
     return result
   }
   list.forEach((q: any, i) => {

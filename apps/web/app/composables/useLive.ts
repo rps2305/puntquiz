@@ -16,7 +16,10 @@ export function useLive(getId: () => string, host = false) {
   const view = ref<(PlayerLiveView & Partial<HostLiveView>) | null>(null)
   const standings = ref<StandingsDto | null>(null)
   const connected = ref(false)
-  const error = ref('')
+  // Kept apart: a successful refetch clears a connection error, but must not wipe the reason an answer was refused.
+  const loadError = ref('')
+  const answerError = ref('')
+  const error = computed(() => answerError.value || loadError.value)
   const now = ref(Date.now())
   const offset = ref(0)
   const pendingNotice = ref(false)
@@ -26,6 +29,11 @@ export function useLive(getId: () => string, host = false) {
   let tick: ReturnType<typeof setInterval> | null = null
   let poll: ReturnType<typeof setInterval> | null = null
   let debounce: ReturnType<typeof setTimeout> | null = null
+  let errorTimer: ReturnType<typeof setTimeout> | null = null
+  // Order of fetches and saves: a view requested before an answer was saved must not overwrite that answer.
+  let seq = 0
+  let applied = 0
+  const local = new Map<string, { selected: string[]; answeredAt: number; savedAt: number }>()
   const pKey = () => `pq:pending:${getId()}`
 
   const serverNow = computed(() => now.value + offset.value)
@@ -49,36 +57,57 @@ export function useLive(getId: () => string, host = false) {
     pendingNotice.value = list.length > 0
   }
   const putPending = (p: Pending) => writePending([...readPending().filter((x) => x.questionId !== p.questionId), p])
-  const dropPending = (qid: string) => writePending(readPending().filter((x) => x.questionId !== qid))
+  // Only drops the pick that was actually sent: a newer one for the same question keeps waiting.
+  const isPending = (p: Pending) => readPending().some((x) => x.questionId === p.questionId && x.answeredAt === p.answeredAt)
+  const dropPending = (p: Pending) => writePending(readPending().filter((x) => x.questionId !== p.questionId || x.answeredAt !== p.answeredAt))
+
+  function showAnswerError(message: string) {
+    answerError.value = message
+    if (errorTimer) clearTimeout(errorTimer)
+    errorTimer = message ? setTimeout(() => (answerError.value = ''), 8000) : null
+  }
+
+  function putAnswer(v: PlayerLiveView, qid: string, selected: string[]) {
+    if (qid === v.live.questionId) v.myAnswer = selected
+    for (const pic of v.pictures ?? []) if (pic.questions.some((q) => q.id === qid)) pic.answers[qid] = selected
+  }
 
   async function flushPending() {
     for (const p of readPending()) {
+      if (!isPending(p)) continue // replaced by a newer pick in the meantime
       try {
         await api(`/live/${getId()}/answer`, { method: 'POST', body: p })
-        dropPending(p.questionId)
+        dropPending(p)
+        const l = local.get(p.questionId)
+        if (l?.answeredAt === p.answeredAt) l.savedAt = ++seq
       } catch (e: any) {
-        if (e.status) dropPending(p.questionId) // server answered (e.g. too late): stop retrying
+        if (e.status) { // server answered (e.g. too late): stop retrying and show what it did keep
+          dropPending(p)
+          if (local.get(p.questionId)?.answeredAt === p.answeredAt) local.delete(p.questionId)
+          scheduleRefresh()
+        }
       }
     }
   }
 
   async function refresh() {
+    const started = ++seq
     try {
       const v = await api<PlayerLiveView & Partial<HostLiveView>>(`/live/${getId()}${host ? '?host=1' : ''}`)
+      if (started < applied) return // a later request already answered
+      applied = started
       offset.value = v.serverNow - Date.now()
+      // Picks this response cannot know about yet: still being saved, or saved after we asked.
+      for (const p of readPending()) putAnswer(v, p.questionId, p.selected)
+      for (const [qid, l] of local) if (l.savedAt > started) putAnswer(v, qid, l.selected)
       view.value = v
-      error.value = ''
-      // Show buffered picks while we retry.
-      for (const pending of readPending()) {
-        if (pending.questionId === v.live.questionId && !v.myAnswer) v.myAnswer = pending.selected
-        for (const pic of v.pictures ?? []) if (pic.questions.some((q) => q.id === pending.questionId) && !pic.answers[pending.questionId]) pic.answers[pending.questionId] = pending.selected
-      }
+      loadError.value = ''
       if (v.live.showStandings || v.live.phase === 'FINISHED' || host) {
         standings.value = await api(`/live/${getId()}/standings`)
       }
       if (!host) void flushPending()
     } catch (e: any) {
-      error.value = e.message
+      loadError.value = e.message
     }
   }
 
@@ -110,6 +139,7 @@ export function useLive(getId: () => string, host = false) {
     socket?.disconnect()
     if (tick) clearInterval(tick)
     if (poll) clearInterval(poll)
+    if (errorTimer) clearTimeout(errorTimer)
     window.removeEventListener('online', refresh)
   }
 
@@ -119,16 +149,20 @@ export function useLive(getId: () => string, host = false) {
     const qid = questionId ?? v?.question?.id
     if (!v || !qid) return
     const rec: Pending = { questionId: qid, selected, answeredAt: Date.now() + offset.value }
-    if (questionId) { for (const pic of v.pictures ?? []) if (pic.questions.some((q) => q.id === qid)) pic.answers[qid] = selected }
-    else v.myAnswer = selected // optimistic
+    showAnswerError('')
+    putAnswer(v, qid, selected) // optimistic
+    const mine = { selected, answeredAt: rec.answeredAt, savedAt: Infinity }
+    local.set(qid, mine)
     putPending(rec)
     try {
       await api(`/live/${getId()}/answer`, { method: 'POST', body: rec })
-      dropPending(qid)
+      mine.savedAt = ++seq
+      dropPending(rec)
     } catch (e: any) {
       if (e.status) {
-        dropPending(qid)
-        error.value = e.message
+        dropPending(rec)
+        if (local.get(qid) === mine) local.delete(qid)
+        showAnswerError(e.message)
         await refresh()
       } // no status = offline: keep buffered, flushed on reconnect
     }

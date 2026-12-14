@@ -120,45 +120,45 @@ interface QuizInput {
 }
 
 function validate(input: QuizInput) {
-  if (!input.title?.trim()) throw new BadRequestException('Title is required')
+  if (!input.title?.trim()) throw new BadRequestException('Geef de quiz een titel')
   for (const [ri, r] of (input.rounds ?? []).entries()) {
-    if (!r.title?.trim()) throw new BadRequestException(`Round ${ri + 1} needs a title`)
+    if (!r.title?.trim()) throw new BadRequestException(`Ronde ${ri + 1} heeft een titel nodig`)
     if (r.kind === 'PICTURE') {
-      if (ri === (input.rounds ?? []).length - 1) throw new BadRequestException(`Round ${ri + 1}: a picture round stays open during later rounds, so it cannot be the last round`)
-      if (!r.questions.length) throw new BadRequestException(`Round ${ri + 1}: a picture round needs at least one question`)
+      if (ri === (input.rounds ?? []).length - 1) throw new BadRequestException(`Ronde ${ri + 1}: een beeldronde blijft open tijdens latere rondes en kan dus niet de laatste zijn`)
+      if (!r.questions.length) throw new BadRequestException(`Ronde ${ri + 1}: een beeldronde heeft minstens één vraag nodig`)
       const n = Number(r.openRounds ?? 1)
-      if (!Number.isInteger(n) || n < 1 || n > 3) throw new BadRequestException(`Round ${ri + 1}: a picture round stays open for 1 to 3 following rounds`)
+      if (!Number.isInteger(n) || n < 1 || n > 3) throw new BadRequestException(`Ronde ${ri + 1}: een beeldronde blijft 1 tot 3 volgende rondes open`)
     }
     for (const [qi, q] of r.questions.entries()) {
-      const where = `Round ${ri + 1}, question ${qi + 1}`
-      if (!q.text?.trim()) throw new BadRequestException(`${where}: text is required`)
+      const where = `Ronde ${ri + 1}, vraag ${qi + 1}`
+      if (!q.text?.trim()) throw new BadRequestException(`${where}: de vraagtekst ontbreekt`)
       const mv = validateMedia(q.media)
       if ('error' in mv) throw new BadRequestException(`${where}: ${mv.error}`)
       if (q.type === 'MUSIC') {
         const err = validateMusic(q.config)
         if (err) throw new BadRequestException(`${where}: ${err}`)
-        if (q.seconds !== undefined && !(q.seconds >= 5 && q.seconds <= 600)) throw new BadRequestException(`${where}: seconds must be between 5 and 600`)
+        if (q.seconds !== undefined && !(q.seconds >= 5 && q.seconds <= 600)) throw new BadRequestException(`${where}: de tijd moet tussen 5 en 600 seconden liggen`)
         continue
       }
       if (q.type === 'OPEN') {
         // Open text: `correct` = accepted answers (auto-accepted on exact match, others go to peer review)
         const acc = (q.correct ?? []).map((a) => String(a).trim()).filter(Boolean)
-        if (!acc.length || acc.length > 10 || acc.some((a) => a.length > 100)) throw new BadRequestException(`${where}: give 1-10 accepted answers (max 100 characters)`)
-        if (q.points !== undefined && !(q.points >= 0)) throw new BadRequestException(`${where}: invalid points`)
-        if (q.seconds !== undefined && !(q.seconds >= 5 && q.seconds <= 600)) throw new BadRequestException(`${where}: seconds must be between 5 and 600`)
+        if (!acc.length || acc.length > 10 || acc.some((a) => a.length > 100)) throw new BadRequestException(`${where}: geef 1 tot 10 geaccepteerde antwoorden op (max 100 tekens)`)
+        if (q.points !== undefined && !(q.points >= 0)) throw new BadRequestException(`${where}: ongeldig aantal punten`)
+        if (q.seconds !== undefined && !(q.seconds >= 5 && q.seconds <= 600)) throw new BadRequestException(`${where}: de tijd moet tussen 5 en 600 seconden liggen`)
         continue
       }
       const ids = q.options.map((o) => o.id)
       if (q.options.length < 2 || q.options.some((o) => !o.text?.trim()))
-        throw new BadRequestException(`${where}: needs at least 2 non-empty options`)
-      if (new Set(ids).size !== ids.length) throw new BadRequestException(`${where}: duplicate option ids`)
+        throw new BadRequestException(`${where}: minstens 2 ingevulde antwoordopties nodig`)
+      if (new Set(ids).size !== ids.length) throw new BadRequestException(`${where}: dubbele antwoordopties`)
       if (!q.correct?.length || q.correct.some((c) => !ids.includes(c)))
-        throw new BadRequestException(`${where}: mark at least one correct option`)
+        throw new BadRequestException(`${where}: markeer minstens één juist antwoord`)
       if ((q.type ?? 'MC') === 'MC' && q.correct.length !== 1)
-        throw new BadRequestException(`${where}: multiple choice has exactly one correct option`)
-      if (q.points !== undefined && !(q.points >= 0)) throw new BadRequestException(`${where}: invalid points`)
+        throw new BadRequestException(`${where}: een meerkeuzevraag heeft precies één juist antwoord`)
+      if (q.points !== undefined && !(q.points >= 0)) throw new BadRequestException(`${where}: ongeldig aantal punten`)
       if (q.seconds !== undefined && !(q.seconds >= 5 && q.seconds <= 600))
-        throw new BadRequestException(`${where}: seconds must be between 5 and 600`)
+        throw new BadRequestException(`${where}: de tijd moet tussen 5 en 600 seconden liggen`)
     }
   }
 }
@@ -172,13 +172,13 @@ export class QuizzesService {
       where: { id },
       include: { rounds: { include: { questions: true } } },
     })
-    if (!q) throw new NotFoundException('Quiz not found')
+    if (!q) throw new NotFoundException('Quiz niet gevonden')
     return q
   }
 
   async assertHost(id: string, req: AuthedRequest) {
     const q = await this.full(id)
-    if (q.hostId !== req.user.id && !req.user.isAdmin) throw new ForbiddenException('Not your quiz')
+    if (q.hostId !== req.user.id && !req.user.isAdmin) throw new ForbiddenException('Dit is niet jouw quiz')
     return q
   }
 
@@ -204,14 +204,14 @@ export class QuizzesService {
         if ((e as { code?: string }).code !== 'P2002') throw e // retry on join-code collision only
       }
     }
-    throw new BadRequestException('Could not allocate a join code')
+    throw new BadRequestException('Er kon geen quizcode worden gemaakt; probeer het opnieuw')
   }
 
   async update(id: string, input: QuizInput) {
     validate(input)
     const q = await this.full(id)
     if (q.status === 'LIVE' || q.status === 'FINISHED')
-      throw new BadRequestException('A quiz that has started can no longer be edited')
+      throw new BadRequestException('Een quiz die begonnen is, kun je niet meer bewerken')
     await this.prisma.quiz.update({
       where: { id },
       data: {
@@ -231,7 +231,7 @@ export class QuizzesService {
     const assetIds = (input.rounds ?? []).flatMap((r) => r.questions.flatMap((q) => ((validateMedia(q.media) as { items: MediaItem[] }).items ?? []).map((m) => m.assetId))).filter((x): x is string => !!x)
     if (assetIds.length) {
       const have = new Set((await this.prisma.mediaAsset.findMany({ where: { id: { in: assetIds } }, select: { id: true } })).map((a) => a.id))
-      if (assetIds.some((a) => !have.has(a))) throw new BadRequestException('An uploaded media file was not found; upload it again')
+      if (assetIds.some((a) => !have.has(a))) throw new BadRequestException('Een geüpload mediabestand is niet gevonden; upload het opnieuw')
     }
     const wanted = (input.rounds ?? []).flatMap((r) => r.questions.map((q) => q.bankQuestionId)).filter((x): x is string => !!x)
     const validBank = new Set((await this.prisma.bankQuestion.findMany({ where: { id: { in: wanted } }, select: { id: true } })).map((b) => b.id))
@@ -280,14 +280,14 @@ export class QuizzesController {
 
   @Post()
   async create(@Req() req: AuthedRequest, @Body() body: QuizInput) {
-    if (req.user.isGuest) throw new ForbiddenException('Create an account to build quizzes')
+    if (req.user.isGuest) throw new ForbiddenException('Maak een account om quizzen te maken')
     return toDetail(await this.quizzes.create(req.user.id, body))
   }
 
   /** Import a quiz from the export format (JSON backup / scripting, spec §19). */
   @Post('import')
   async importQuiz(@Req() req: AuthedRequest, @Body() body: QuizInput) {
-    if (req.user.isGuest) throw new ForbiddenException('Create an account to build quizzes')
+    if (req.user.isGuest) throw new ForbiddenException('Maak een account om quizzen te maken')
     return toDetail(await this.quizzes.create(req.user.id, { ...body, title: body.title }))
   }
 
@@ -328,8 +328,8 @@ export class QuizzesController {
   @Post(':id/publish')
   async publish(@Req() req: AuthedRequest, @Param('id') id: string) {
     const q = await this.quizzes.assertHost(id, req)
-    if (q.status !== 'DRAFT' && q.status !== 'SCHEDULED') throw new BadRequestException('Already started')
-    if (q.rounds.every((r) => r.questions.length === 0)) throw new BadRequestException('Add at least one question first')
+    if (q.status !== 'DRAFT' && q.status !== 'SCHEDULED') throw new BadRequestException('De quiz is al begonnen')
+    if (q.rounds.every((r) => r.questions.length === 0)) throw new BadRequestException('Voeg eerst minstens één vraag toe')
     await this.quizzes.prisma.quiz.update({ where: { id }, data: { status: 'SCHEDULED' } })
     return toDetail(await this.quizzes.full(id))
   }

@@ -18,7 +18,7 @@ export class AdminController {
   ) {}
 
   private admin(req: AuthedRequest) {
-    if (!req.user.isAdmin) throw new ForbiddenException('Admins only')
+    if (!req.user.isAdmin) throw new ForbiddenException('Alleen voor beheerders')
   }
 
   /** Run the retention clean-up now (it also runs daily). Admin only; always uses the configured retention period. */
@@ -57,7 +57,7 @@ export class AdminController {
 
   private async target(id: string) {
     const u = await this.prisma.user.findUnique({ where: { id } })
-    if (!u || u.isGuest) throw new NotFoundException('User not found')
+    if (!u || u.isGuest) throw new NotFoundException('Gebruiker niet gevonden')
     return u
   }
 
@@ -82,7 +82,7 @@ export class AdminController {
   async revoke(@Req() req: AuthedRequest, @Param('id') id: string) {
     this.admin(req)
     const u = await this.target(id)
-    if (u.isAdmin) throw new BadRequestException('Admins are managed in Authentik')
+    if (u.isAdmin) throw new BadRequestException('Beheerders beheer je in Authentik')
     await this.prisma.user.update({ where: { id }, data: { canHost: false, hostRequestedAt: null } })
     return { ok: true }
   }

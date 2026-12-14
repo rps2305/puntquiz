@@ -20,7 +20,7 @@ export class ChatController {
 
   private async quiz(id: string) {
     const q = await this.prisma.quiz.findUnique({ where: { id }, select: { id: true, hostId: true, status: true } })
-    if (!q || q.status === 'DRAFT') throw new NotFoundException('Quiz not found')
+    if (!q || q.status === 'DRAFT') throw new NotFoundException('Quiz niet gevonden')
     return q
   }
 
@@ -34,7 +34,7 @@ export class ChatController {
     await this.quiz(id)
     const asHost = !!host
     if (asHost) await this.quizzes.assertHost(id, req)
-    else if (!(await this.prisma.participation.findUnique({ where: { quizId_userId: { quizId: id, userId: req.user.id } } }))) throw new ForbiddenException('Join the quiz first')
+    else if (!(await this.prisma.participation.findUnique({ where: { quizId_userId: { quizId: id, userId: req.user.id } } }))) throw new ForbiddenException('Doe eerst mee aan de quiz')
     const rows = await this.prisma.chatMessage.findMany({
       where: asHost ? { quizId: id } : { quizId: id, OR: [{ authorId: req.user.id }, { fromHost: true, OR: [{ toUserId: null }, { toUserId: req.user.id }] }] },
       orderBy: { createdAt: 'asc' },
@@ -70,14 +70,14 @@ export class ChatController {
       let to: string | null = null
       if (b?.to) {
         const part = await this.prisma.participation.findUnique({ where: { quizId_userId: { quizId: id, userId: b.to } } })
-        if (!part) throw new BadRequestException('Unknown player')
+        if (!part) throw new BadRequestException('Onbekende speler')
         to = b.to
       }
       await this.prisma.chatMessage.create({ data: { quizId: id, authorId: req.user.id, fromHost: true, toUserId: to, body: text } })
       this.gateway.emitChat(id, false)
       return { ok: true }
     }
-    if (!(await this.prisma.participation.findUnique({ where: { quizId_userId: { quizId: id, userId: req.user.id } } }))) throw new ForbiddenException('Join the quiz first')
+    if (!(await this.prisma.participation.findUnique({ where: { quizId_userId: { quizId: id, userId: req.user.id } } }))) throw new ForbiddenException('Doe eerst mee aan de quiz')
     const mine = await this.prisma.chatMessage.count({ where: { quizId: id, authorId: req.user.id } })
     if (mine >= PER_USER_CAP) throw new BadRequestException('Je hebt het maximale aantal berichten bereikt')
     const recent = await this.prisma.chatMessage.count({ where: { quizId: id, authorId: req.user.id, createdAt: { gt: new Date(Date.now() - BURST.ms) } } })

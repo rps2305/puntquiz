@@ -31,14 +31,14 @@ describe('rules', () => {
   const base = { type: 'DOUBLE' as const, settings: { types: ['DOUBLE', 'DOUBLE_DOWN', 'FIFTY', 'HINT'] as any, uses: 1 }, questionType: 'MC' as const, optionCount: 4, hasHint: true, usedOnQuestion: [] as any, usedTotal: 0 }
   it('allows a valid use and blocks the rest', () => {
     expect(cannotUse(base)).toBeNull()
-    expect(cannotUse({ ...base, settings: null })).toMatch(/not enabled/)
-    expect(cannotUse({ ...base, type: 'EXTRA_TIME' })).toMatch(/not enabled/)
-    expect(cannotUse({ ...base, usedTotal: 1 })).toMatch(/No uses/)
-    expect(cannotUse({ ...base, usedOnQuestion: ['DOUBLE'] })).toMatch(/Already/)
-    expect(cannotUse({ ...base, type: 'DOUBLE_DOWN', usedOnQuestion: ['DOUBLE'] })).toMatch(/one score booster/)
+    expect(cannotUse({ ...base, settings: null })).toMatch(/doet niet mee/)
+    expect(cannotUse({ ...base, type: 'EXTRA_TIME' })).toMatch(/doet niet mee/)
+    expect(cannotUse({ ...base, usedTotal: 1 })).toMatch(/zijn op/)
+    expect(cannotUse({ ...base, usedOnQuestion: ['DOUBLE'] })).toMatch(/Al gebruikt/)
+    expect(cannotUse({ ...base, type: 'DOUBLE_DOWN', usedOnQuestion: ['DOUBLE'] })).toMatch(/één scorebooster/)
     expect(cannotUse({ ...base, type: 'FIFTY', questionType: 'OPEN' })).toMatch(/50\/50/)
     expect(cannotUse({ ...base, type: 'FIFTY', optionCount: 2 })).toMatch(/50\/50/)
-    expect(cannotUse({ ...base, type: 'HINT', hasHint: false })).toMatch(/no hint/)
+    expect(cannotUse({ ...base, type: 'HINT', hasHint: false })).toMatch(/geen hint/)
   })
   it('normalises settings', () => {
     expect(normaliseSettings({ types: ['DOUBLE', 'NOPE', 'DOUBLE'], uses: 9 })).toEqual({ types: ['DOUBLE'], uses: 3 })

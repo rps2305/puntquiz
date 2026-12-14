@@ -34,8 +34,8 @@ describe('music scoring', () => {
   })
   it('validates settings', () => {
     expect(validateMusic(cfg)).toBeNull()
-    expect(validateMusic({ ...cfg, artist: [], title: [] })).toMatch(/artist or title/)
-    expect(validateMusic({ ...cfg, year: 1800 })).toMatch(/year/)
+    expect(validateMusic({ ...cfg, artist: [], title: [] })).toMatch(/artiest of titel/)
+    expect(validateMusic({ ...cfg, year: 1800 })).toMatch(/jaar/)
     expect(validateMusic({ ...cfg, artistPoints: -1 })).toMatch(/artistPoints/)
   })
 })

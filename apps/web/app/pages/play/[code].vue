@@ -21,7 +21,7 @@
         <span class="conn" :class="{ off: !connected }" role="status">{{ connected ? '● live' : '● verbinding weg…' }}</span>
       </div>
       <p v-if="pendingNotice" class="info">Je antwoord is bewaard en wordt verstuurd zodra je weer verbinding hebt.</p>
-      <p v-if="error" class="err" role="alert">{{ error }}</p>
+      <p v-if="error || err" class="err" role="alert">{{ error || err }}</p>
 
       <!-- LOBBY -->
       <template v-if="live.phase === 'LOBBY'">
@@ -199,6 +199,7 @@ const quizId = ref('')
 const cfg = ref({ mail: false })
 onMounted(async () => { try { cfg.value = await api('/auth/config') } catch {} })
 async function setMail(enabled: boolean) {
+  err.value = ''
   try { await api(`/live/${quizId.value}/email-pref`, { method: 'POST', body: { enabled } }); await L.refresh() } catch (e: any) { err.value = e.message; await L.refresh() }
 }
 const L = useLive(() => quizId.value, false)
@@ -210,6 +211,7 @@ const canAnswer = computed(() => live.value.phase === 'QUESTION_OPEN' || extraAc
 const timerMs = computed(() => (extraUntil.value && canAnswer.value ? Math.max(0, extraUntil.value - serverNow.value) : remainingMs.value))
 async function usePower(type: string) {
   if (type === 'DOUBLE_DOWN' && !confirm('Dubbel risico: goed = dubbele punten, fout = je verliest de helft van de vraagpunten. Doorgaan?')) return
+  err.value = ''
   try { await api(`/live/${quizId.value}/powerup`, { method: 'POST', body: { type } }); await L.refresh() } catch (e: any) { err.value = e.message }
 }
 const live = computed(() => view.value!.live)
@@ -245,18 +247,22 @@ function saveOpen() {
 watch(() => view.value?.question?.id, () => { openText.value = view.value?.myAnswer?.[0] ?? '' }, { immediate: true })
 watch(() => view.value?.myAnswer, (a) => { if (a && !openText.value) openText.value = a[0] ?? '' })
 async function grade(gradeId: string, verdict: boolean) {
+  err.value = ''
   try { await api(`/live/${quizId.value}/grade`, { method: 'POST', body: { gradeId, verdict } }); await L.refresh() } catch (e: any) { err.value = e.message }
 }
 function pick(id: string) {
   const q = view.value?.question
   if (!q) return
   const cur = picked.value
+  err.value = ''
   L.answer(q.type === 'MC' ? [id] : cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id])
 }
 async function teamOp(path: string) {
+  err.value = ''
   try { await api(`/live/${quizId.value}${path}`, { method: 'POST' }); await L.refresh() } catch (e: any) { err.value = e.message }
 }
 async function newTeam() {
+  err.value = ''
   try { await api(`/live/${quizId.value}/teams`, { method: 'POST', body: { name: teamName.value } }); teamName.value = ''; await L.refresh() } catch (e: any) { err.value = e.message }
 }
 watch(loaded, (v) => { if (v && user.value) start() }, { immediate: true })

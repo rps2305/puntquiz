@@ -74,16 +74,16 @@ export function resolveTeamMusic(votes: { selected: string[]; submittedAt: numbe
 }
 
 export function validateMusic(c: Partial<MusicConfig> | null | undefined): string | null {
-  if (!c) return 'music settings are required'
+  if (!c) return 'de muziekinstellingen ontbreken'
   const list = (x: unknown) => (Array.isArray(x) ? x.map((v) => String(v).trim()).filter(Boolean) : [])
   const artist = list(c.artist), title = list(c.title)
-  if (!artist.length && !title.length) return 'give at least an accepted artist or title'
-  if ([...artist, ...title].some((v) => v.length > 100) || artist.length > 10 || title.length > 10) return 'max 10 accepted answers of 100 characters'
+  if (!artist.length && !title.length) return 'geef minstens een geaccepteerde artiest of titel op'
+  if ([...artist, ...title].some((v) => v.length > 100) || artist.length > 10 || title.length > 10) return 'maximaal 10 geaccepteerde antwoorden van 100 tekens'
   for (const k of ['artistPoints', 'titlePoints', 'yearPoints'] as const) {
     const v = Number(c[k] ?? 0)
-    if (!(v >= 0 && v <= 100)) return `${k} must be between 0 and 100`
+    if (!(v >= 0 && v <= 100)) return `${k} moet tussen 0 en 100 liggen`
   }
-  if (c.year != null && c.year !== (null as unknown) && !(Number.isInteger(Number(c.year)) && Number(c.year) >= 1900 && Number(c.year) <= 2100)) return 'year must be between 1900 and 2100'
+  if (c.year != null && c.year !== (null as unknown) && !(Number.isInteger(Number(c.year)) && Number(c.year) >= 1900 && Number(c.year) <= 2100)) return 'het jaar moet tussen 1900 en 2100 liggen'
   return null
 }
 

@@ -53,7 +53,7 @@ describe('rankRows', () => {
   })
 })
 
-import { assignGraders, autoGradeOpen, normOpen, resolveTeamOpen } from './scoring'
+import { assignGraders, autoGradeOpen, normOpen, personalOpenCorrect, resolveTeamOpen } from './scoring'
 
 describe('open questions', () => {
   it('normalises case, accents, punctuation and spacing', () => {
@@ -81,5 +81,23 @@ describe('open questions', () => {
     const m = assignGraders(['a', 'b'], ['a', 'b'])
     expect(m.get('a')).toBe('b'); expect(m.get('b')).toBe('a')
     expect(assignGraders(['a'], ['a']).get('a')).toBeNull()
+  })
+})
+
+describe('personalOpenCorrect', () => {
+  const accepted = ['Bever', 'Europese bever']
+  it('follows the verdict when the own wording is the judged one', () => {
+    expect(personalOpenCorrect(accepted, 'de bever!', { answer: 'De Bever', verdict: true })).toBe(true)
+    expect(personalOpenCorrect(accepted, 'bever', { answer: 'Bever', verdict: false })).toBe(false) // the quizmaster overruled it
+    expect(personalOpenCorrect(accepted, 'otter', { answer: 'otter', verdict: null })).toBe(false)
+  })
+  it('counts another accepted wording than the team answer', () => {
+    expect(personalOpenCorrect(accepted, 'europese bever', { answer: 'bever', verdict: true })).toBe(true)
+    expect(personalOpenCorrect(accepted, 'Bever', { answer: 'otter', verdict: false })).toBe(true)
+  })
+  it('does not let a wrong answer ride along with a correct team', () => {
+    expect(personalOpenCorrect(accepted, 'otter', { answer: 'bever', verdict: true })).toBe(false)
+    expect(personalOpenCorrect(accepted, '', { answer: 'bever', verdict: true })).toBe(false)
+    expect(personalOpenCorrect(accepted, undefined)).toBe(false)
   })
 })

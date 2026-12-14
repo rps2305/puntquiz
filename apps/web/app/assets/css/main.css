@@ -92,6 +92,7 @@ label { display: block; font-weight: 600; margin-bottom: 4px; font-size: .92rem;
 .option {
   display: flex; gap: 12px; align-items: center; justify-content: flex-start; width: 100%; text-align: left; margin: 0 0 10px; min-height: 60px;
   background: var(--surface); color: var(--ink); border: 2px solid var(--border); font-weight: 600;
+  padding: 12px 18px; border-radius: var(--r-md); /* also used on a div, which gets nothing from `button` */
 }
 .option:hover:not(:disabled) { background: var(--surface-2); }
 .option.selected { border-color: var(--accent); background: var(--surface-2); }

@@ -76,7 +76,7 @@ export class AuthGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest<Request>()
     const user = await this.auth.userFromToken(req.cookies?.[COOKIE])
-    if (!user) throw new UnauthorizedException('Not signed in')
+    if (!user) throw new UnauthorizedException('Je bent niet ingelogd')
     ;(req as AuthedRequest).user = user
     return true
   }
@@ -106,7 +106,7 @@ function limit(req: Request, max = 20) {
 
 const LOCAL_AUTH = process.env.LOCAL_AUTH !== 'false'
 function requireLocal() {
-  if (!LOCAL_AUTH) throw new ForbiddenException('Password login is disabled; use single sign-on')
+  if (!LOCAL_AUTH) throw new ForbiddenException('Inloggen met wachtwoord staat uit; gebruik single sign-on')
 }
 
 const OIDC = {
@@ -125,7 +125,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function cleanName(n: unknown) {
   const s = String(n ?? '').trim().slice(0, 40)
-  if (s.length < 2) throw new BadRequestException('Name must be at least 2 characters')
+  if (s.length < 2) throw new BadRequestException('Een naam heeft minstens 2 tekens')
   return s
 }
 
@@ -161,9 +161,9 @@ export class AuthController {
     requireLocal()
     limit(req)
     const email = String(b.email ?? '').trim().toLowerCase()
-    if (!EMAIL.test(email)) throw new BadRequestException('Invalid email address')
-    if (String(b.password ?? '').length < 8) throw new BadRequestException('Password must be at least 8 characters')
-    if (await this.prisma.user.findUnique({ where: { email } })) throw new ConflictException('Email already registered')
+    if (!EMAIL.test(email)) throw new BadRequestException('Ongeldig e-mailadres')
+    if (String(b.password ?? '').length < 8) throw new BadRequestException('Een wachtwoord heeft minstens 8 tekens')
+    if (await this.prisma.user.findUnique({ where: { email } })) throw new ConflictException('Dit e-mailadres is al geregistreerd')
     const passwordHash = await bcrypt.hash(b.password, 11)
     const name = cleanName(b.name)
     // A guest can upgrade to a real account later (spec §16): keep their participations.
@@ -191,7 +191,7 @@ export class AuthController {
     limit(req)
     const user = await this.prisma.user.findUnique({ where: { email: String(b.email ?? '').trim().toLowerCase() } })
     if (!user?.passwordHash || !(await bcrypt.compare(String(b.password ?? ''), user.passwordHash))) {
-      throw new UnauthorizedException('Wrong email or password')
+      throw new UnauthorizedException('E-mailadres of wachtwoord klopt niet')
     }
     this.auth.setCookie(res, user.id)
     return toUserDto(user)
@@ -205,7 +205,7 @@ export class AuthController {
   /** Step 1: authorization-code flow with PKCE; state/verifier ride in a short-lived signed cookie. */
   @Get('oidc/login')
   async oidcLogin(@Query('next') next: string | undefined, @Req() req: Request, @Res() res: Response) {
-    if (!oidcEnabled) throw new BadRequestException('Single sign-on is not configured')
+    if (!oidcEnabled) throw new BadRequestException('Single sign-on is niet ingesteld')
     limit(req)
     const verifier = b64url(randomBytes(32))
     const state = b64url(randomBytes(16))
@@ -228,7 +228,7 @@ export class AuthController {
   /** Step 2: exchange the code over the back channel, read userinfo, link/create the user, start our session. */
   @Get('oidc/callback')
   async oidcCallback(@Query() q: { code?: string; state?: string; error?: string }, @Req() req: Request, @Res() res: Response) {
-    if (!oidcEnabled) throw new BadRequestException('Single sign-on is not configured')
+    if (!oidcEnabled) throw new BadRequestException('Single sign-on is niet ingesteld')
     const fail = (m: string) => res.redirect(`/login?error=${encodeURIComponent(m)}`)
     if (q.error) return fail('Inloggen geannuleerd')
     let flow: { state: string; verifier: string; next: string; guestId: string | null }

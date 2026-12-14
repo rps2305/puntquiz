@@ -324,6 +324,55 @@ sock.disconnect()
   console.log('peer-review checks OK')
 }
 
+// ---- Open answers: moving on without judging them, ending early, and a teammate's other accepted wording ----
+{
+  const open = (text, correct) => ({ text, type: 'OPEN', options: [], correct, points: 10, seconds: 60 })
+  const setup = async (mode, rounds, names) => {
+    const z = await host.req('POST', '/quizzes', { title: 'Nakijken', mode, revealMode: 'ROUND', minTeamSize: 1, rounds })
+    await host.req('POST', `/quizzes/${z.id}/publish`)
+    const P = []
+    for (const n of names) { const c = new Client(n); await c.req('POST', '/auth/guest', { name: n }); await c.req('POST', `/play/${z.joinCode}/join`); P.push(c) }
+    const view = (c) => c.req('GET', `/live/${z.id}`)
+    return {
+      z, P, view,
+      act: (a, force = false) => host.req('POST', `/live/${z.id}/action`, { action: a, force }),
+      say: async (c, text) => c.req('POST', `/live/${z.id}/answer`, { questionId: (await view(c)).question.id, selected: [text] }),
+      stand: () => host.req('GET', `/live/${z.id}/standings`),
+    }
+  }
+  const scores = (rows) => Object.fromEntries(rows.map((r) => [r.name, r.score]))
+  {
+    const x = await setup('INDIVIDUAL', [{ title: 'R1', questions: [open('F?', ['Parijs']), open('B?', ['Brussel'])] }, { title: 'R2', questions: [open('I?', ['Rome'])] }], ['Anna', 'Bram'])
+    await x.act('start')
+    await x.say(x.P[0], 'Parijs'); await x.say(x.P[1], 'De stad Parijs'); await x.act('close')
+    await x.act('next') // inside the round: fine, the round is judged as a whole
+    await x.act('close')
+    await fail(x.act('next'), 400) // leaving the round with an unjudged answer
+    await x.act('reveal'); assert.equal((await x.view(x.P[0])).live.phase, 'GRADING')
+    const g = (await x.view(x.P[0])).grading[0]
+    await x.P[0].req('POST', `/live/${x.z.id}/grade`, { gradeId: g.id, verdict: true })
+    await x.act('reveal'); await x.act('next')
+    await x.say(x.P[0], 'Rome'); await x.say(x.P[1], 'Milaan'); await x.act('close')
+    await fail(x.act('next'), 400) // and not finishing the quiz either
+    await x.act('end') // ending on purpose: the exact match counts, the unjudged one does not
+    assert.deepEqual(scores((await x.stand()).rows), { Anna: 20, Bram: 10 })
+  }
+  {
+    const x = await setup('TEAM', [{ title: 'R', questions: [open('Ringen?', ['Vijf', '5'])] }], ['Aad', 'Bea', 'Cor', 'Dik'])
+    await x.P[0].req('POST', `/live/${x.z.id}/teams`, { name: 'Ringteam' })
+    const t = (await x.view(x.P[0])).teams[0].id
+    for (const c of x.P.slice(1)) await c.req('POST', `/live/${x.z.id}/teams/${t}/join`)
+    await x.act('start')
+    await x.say(x.P[0], 'Vijf'); await x.say(x.P[1], 'vijf'); await x.say(x.P[2], '5'); await x.say(x.P[3], 'zes')
+    await x.act('close'); await x.act('reveal')
+    assert.equal((await x.view(x.P[2])).revealed[0].myCorrect, true, 'other accepted wording than the team answer')
+    assert.equal((await x.view(x.P[3])).revealed[0].myCorrect, false)
+    const st = await x.stand()
+    assert.deepEqual(scores(st.personal), { Aad: 10, Bea: 10, Cor: 10, Dik: 0 }); assert.equal(st.rows[0].score, 10)
+  }
+  console.log('unjudged open answers checks OK')
+}
+
 // ---- Media + music questions (spec §7) ----
 {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')

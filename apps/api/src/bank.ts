@@ -95,7 +95,7 @@ export class BankService {
 
   private async owned(req: AuthedRequest, id: string) {
     const b = await this.prisma.bankQuestion.findFirst({ where: { id, ...this.scope(req) } })
-    if (!b) throw new NotFoundException('Question not found')
+    if (!b) throw new NotFoundException('Vraag niet gevonden')
     return b
   }
 
@@ -130,14 +130,14 @@ export class BankService {
 
   async parse(format: string, content: string): Promise<ParseResult> {
     if (format === 'json') {
-      try { return jsonToQuestions(JSON.parse(content)) } catch { return { items: [], errors: [{ row: 0, message: 'invalid JSON' }] } }
+      try { return jsonToQuestions(JSON.parse(content)) } catch { return { items: [], errors: [{ row: 0, message: 'ongeldige JSON' }] } }
     }
     if (format === 'csv') return rowsToQuestions(parseCsv(content))
     if (format === 'xlsx') {
       const wb = new ExcelJS.Workbook()
       await wb.xlsx.load(Buffer.from(content, 'base64') as unknown as ArrayBuffer)
       const ws = wb.worksheets[0]
-      if (!ws) return { items: [], errors: [{ row: 0, message: 'workbook has no sheets' }] }
+      if (!ws) return { items: [], errors: [{ row: 0, message: 'het werkboek heeft geen bladen' }] }
       const table: string[][] = []
       ws.eachRow({ includeEmpty: false }, (row) => {
         const cells: string[] = []
@@ -146,11 +146,11 @@ export class BankService {
       })
       return rowsToQuestions(table)
     }
-    throw new BadRequestException('format must be csv, json or xlsx')
+    throw new BadRequestException('Het formaat moet csv, json of xlsx zijn')
   }
 
   async import(req: AuthedRequest, b: { format: string; content: string; dryRun?: boolean }) {
-    if (typeof b?.content !== 'string' || b.content.length > 8_000_000) throw new BadRequestException('content missing or too large')
+    if (typeof b?.content !== 'string' || b.content.length > 8_000_000) throw new BadRequestException('De inhoud ontbreekt of is te groot')
     const parsed = await this.parse(b.format, b.content)
     if (b.dryRun) return { dryRun: true, valid: parsed.items.length, errors: parsed.errors, preview: parsed.items.slice(0, 5).map((i) => i.text) }
     const r = await this.insertMany(req.user.id, parsed.items)
@@ -160,8 +160,8 @@ export class BankService {
   /** Save a quiz's questions to the bank and link the quiz copies, so reuse tracking starts with this quiz. */
   async fromQuiz(req: AuthedRequest, quizId: string) {
     const quiz = await this.prisma.quiz.findUnique({ where: { id: quizId }, include: { rounds: { include: { questions: true } } } })
-    if (!quiz) throw new NotFoundException('Quiz not found')
-    if (quiz.hostId !== req.user.id && !req.user.isAdmin) throw new ForbiddenException('Not your quiz')
+    if (!quiz) throw new NotFoundException('Quiz niet gevonden')
+    if (quiz.hostId !== req.user.id && !req.user.isAdmin) throw new ForbiddenException('Dit is niet jouw quiz')
     const existing = await this.prisma.bankQuestion.findMany({ where: BANK_SHARED ? {} : { ownerId: req.user.id }, select: { id: true, text: true } })
     const byText = new Map(existing.map((e) => [normalizeText(e.text), e.id]))
     let added = 0
@@ -202,7 +202,7 @@ export class BankService {
       res.setHeader('content-disposition', `attachment; filename="${name}.xlsx"`)
       return res.send(Buffer.from(await wb.xlsx.writeBuffer()))
     }
-    if (format !== 'csv') throw new BadRequestException('format must be csv, json or xlsx')
+    if (format !== 'csv') throw new BadRequestException('Het formaat moet csv, json of xlsx zijn')
     res.setHeader('content-type', 'text/csv; charset=utf-8')
     res.setHeader('content-disposition', `attachment; filename="${name}.csv"`)
     return res.send(toCsv(table))
@@ -215,7 +215,7 @@ export class BankController {
   constructor(private bank: BankService) {}
 
   private noGuest(req: AuthedRequest) {
-    if (req.user.isGuest) throw new ForbiddenException('Create an account to use the question bank')
+    if (req.user.isGuest) throw new ForbiddenException('Maak een account om de vragenbank te gebruiken')
   }
 
   @Get()

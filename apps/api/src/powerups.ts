@@ -54,11 +54,11 @@ export interface CanUseInput {
 
 /** Why a power-up cannot be used right now (null = allowed). */
 export function cannotUse(i: CanUseInput): string | null {
-  if (!i.settings || !i.settings.types.includes(i.type)) return 'This power-up is not enabled for this quiz'
-  if (i.usedOnQuestion.includes(i.type)) return 'Already used on this question'
-  if (i.usedTotal >= i.settings.uses) return 'No uses left'
-  if (SCORE_MODIFIERS.includes(i.type) && i.usedOnQuestion.some((u) => SCORE_MODIFIERS.includes(u))) return 'Only one score booster per question'
-  if (i.type === 'FIFTY' && !(i.questionType === 'MC' && i.optionCount >= 3)) return '50/50 only works on multiple-choice questions with three or more options'
-  if (i.type === 'HINT' && !i.hasHint) return 'This question has no hint'
+  if (!i.settings || !i.settings.types.includes(i.type)) return 'Deze power-up doet niet mee in deze quiz'
+  if (i.usedOnQuestion.includes(i.type)) return 'Al gebruikt bij deze vraag'
+  if (i.usedTotal >= i.settings.uses) return 'Je power-ups zijn op'
+  if (SCORE_MODIFIERS.includes(i.type) && i.usedOnQuestion.some((u) => SCORE_MODIFIERS.includes(u))) return 'Maar één scorebooster per vraag'
+  if (i.type === 'FIFTY' && !(i.questionType === 'MC' && i.optionCount >= 3)) return '50/50 werkt alleen bij meerkeuzevragen met drie of meer opties'
+  if (i.type === 'HINT' && !i.hasHint) return 'Deze vraag heeft geen hint'
   return null
 }

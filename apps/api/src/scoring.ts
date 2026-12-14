@@ -61,6 +61,17 @@ export function autoGradeOpen(accepted: string[], text: string): boolean {
   return t.length > 0 && accepted.some((a) => normOpen(a) === t)
 }
 
+/**
+ * Is one player's OWN open answer right? The same wording as the judged (team) answer follows that verdict;
+ * a different wording still counts when it matches an accepted answer, also when the team picked something else.
+ */
+export function personalOpenCorrect(accepted: string[], own: string | null | undefined, judged?: { answer: string; verdict: boolean | null } | null): boolean {
+  const t = normOpen(own ?? '')
+  if (!t) return false
+  if (judged && normOpen(judged.answer) === t) return judged.verdict === true
+  return autoGradeOpen(accepted, t)
+}
+
 /** Team answer for a free-text question: majority over normalised text; ties -> earliest final answer. Returns the original wording. */
 export function resolveTeamOpen(votes: { text: string; submittedAt: number }[]): string | null {
   const groups = new Map<string, { text: string; count: number; earliest: number }>()
