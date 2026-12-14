@@ -24,6 +24,18 @@
     </div>
     <div class="card prose">
       <h2>Wat is nieuw</h2>
+      <p><strong>0.3.0</strong> (14 december 2026)</p>
+      <ul>
+        <li><strong>Beamerscherm:</strong> een apart scherm voor de zaal met de quizcode, de vragen, de klok en de stand. Antwoorden verschijnen pas bij de onthulling.</li>
+        <li><strong>Chat met de presentator:</strong> spelers kunnen tijdens de quiz een bericht sturen en krijgen persoonlijk antwoord.</li>
+        <li><strong>Vragenbank:</strong> één gedeelde vragenbank voor alle presentatoren, waarin je afbeeldingen, geluid en video direct kunt bekijken.</li>
+        <li><strong>Mijn quizzen:</strong> je ziet wanneer een quiz is gemaakt en voor het laatst gewijzigd, en je kunt quizzen verwijderen.</li>
+        <li><strong>Presenteren:</strong> een overzicht van alle vragen met hun media, en na de laatste vraag van een ronde is "Onthul ronde" de hoofdknop. Nieuwe presentatoren vragen eerst toestemming aan de beheerder.</li>
+        <li><strong>Quizzen maken:</strong> kies precies welk fragment van een YouTube-video je laat zien. Een vraag is standaard 1 punt waard.</li>
+        <li><strong>Meespelen:</strong> een weggevallen verbinding wordt sneller opgemerkt, en bij "Meerdere juist" kun je ook je laatste vinkje weghalen.</li>
+        <li><strong>Verbeterd:</strong> een goed antwoord op een open vraag telt voor jou ook als je team iets anders koos, de waarschuwing bij te kleine teams is terug en alle meldingen zijn in het Nederlands.</li>
+        <li><strong>Privacy:</strong> het <NuxtLink to="/info/privacy">privacybeleid</NuxtLink> beschrijft nu ook de chatberichten en de bezoekersstatistieken zonder cookies.</li>
+      </ul>
       <p><strong>0.2.0</strong> — Inloggen via PuntQuiz-account (met tweestapsverificatie voor staf), vragenbank met import en export, en een icoon-schakelaar voor licht/donker.</p>
       <p><strong>0.1.0</strong> — Eerste speelbare versie: individuele quiz en teamquiz (meerderheidsstemming), presentatorbediening, live ranglijst, pauze/onderbreking en het bufferen van antwoorden bij verbindingsverlies.</p>
     </div>
