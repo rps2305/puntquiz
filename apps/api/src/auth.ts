@@ -95,7 +95,7 @@ export class HostGuard extends AuthGuard {
 
 /** Tiny in-memory limiter for auth endpoints (spec §16 rate limiting). */
 const hits = new Map<string, number[]>()
-function limit(req: Request, max = 20) {
+function limit(req: Request, max = 30) {
   const key = `${req.ip}:${req.path}`
   const now = Date.now()
   const arr = (hits.get(key) ?? []).filter((t) => now - t < 60_000)
