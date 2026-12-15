@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common'
-import { CHAT_MAX_LENGTH, type ChatMessageDto } from '@puntquiz/contracts'
+import { avatarOf, CHAT_MAX_LENGTH, type ChatMessageDto } from '@puntquiz/contracts'
 import { AuthGuard, AuthedRequest } from './auth'
 import { QuizGateway } from './gateway'
 import { PrismaService } from './prisma.service'
@@ -41,8 +41,9 @@ export class ChatController {
       take: 400,
     })
     const ids = [...new Set(rows.flatMap((r) => [r.authorId, ...(r.toUserId ? [r.toUserId] : [])]))]
-    const users = await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })
+    const users = await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, avatar: true } })
     const name = new Map(users.map((u) => [u.id, u.name]))
+    const avatar = new Map(users.map((u) => [u.id, avatarOf(u)]))
     return {
       messages: rows.map((r) => ({
         id: r.id,
@@ -50,6 +51,7 @@ export class ChatController {
         fromHost: r.fromHost,
         fromId: r.authorId,
         from: r.fromHost ? 'Presentator' : (name.get(r.authorId) ?? '?'),
+        fromAvatar: r.fromHost ? null : (avatar.get(r.authorId) ?? null),
         toId: r.toUserId,
         to: r.toUserId ? (name.get(r.toUserId) ?? '?') : null,
         text: r.body,

@@ -58,6 +58,10 @@ export const AVATARS = [
 ] as const
 export type AvatarId = (typeof AVATARS)[number]['id']
 export const AVATAR_IDS: string[] = AVATARS.map((a) => a.id)
+/** The chosen avatar, or a stable one derived from the user id for people who never picked one. */
+export function avatarOf(u: { id: string; avatar: string | null }): AvatarId {
+  return u.avatar && AVATAR_IDS.includes(u.avatar) ? (u.avatar as AvatarId) : fallbackAvatar(u.id)
+}
 /** Same avatar for the same seed when someone never picked one (old accounts). */
 export function fallbackAvatar(seed: string): AvatarId {
   let h = 0
@@ -388,6 +392,8 @@ export interface ChatMessageDto {
   fromId: string
   /** Display name of the author. */
   from: string
+  /** Avatar of a player author (null for the presenter). */
+  fromAvatar: string | null
   /** Presenter messages: the addressed player's id (null = everyone). */
   toId: string | null
   to: string | null

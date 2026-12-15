@@ -24,6 +24,10 @@
     </div>
     <div class="card prose">
       <h2>Wat is nieuw</h2>
+      <p><strong>0.4.3</strong> (15 december 2026)</p>
+      <ul>
+        <li><strong>Chat:</strong> berichten van spelers staan nu met hun avatar in de chat, bij de speler en bij de presentator.</li>
+      </ul>
       <p><strong>0.4.2</strong> (15 december 2026)</p>
       <ul>
         <li><strong>Spelregels:</strong> uitleg over avatars, met screenshots van het kiezen en wisselen van je dier.</li>

@@ -47,7 +47,7 @@ async function submit() {
       <div ref="list" class="chat-list" aria-live="polite">
         <p v-if="!messages.length" class="muted" style="margin: 0">Heb je een vraag of opmerking? Stuur de presentator een bericht. Anderen zien het niet.</p>
         <div v-for="m in messages" :key="m.id" class="msg" :class="{ mine: m.mine, host: m.fromHost }">
-          <span class="who">{{ m.mine ? 'Jij' : m.from }}<template v-if="m.fromHost"> · {{ m.to ? 'aan jou' : 'aan iedereen' }}</template></span>
+          <span class="who"><Avatar v-if="m.fromAvatar" :id="m.fromAvatar" :seed="m.fromId" :size="20" /> {{ m.mine ? 'Jij' : m.from }}<template v-if="m.fromHost"> · {{ m.to ? 'aan jou' : 'aan iedereen' }}</template></span>
           <span class="txt">{{ m.text }}</span>
         </div>
       </div>
@@ -74,7 +74,7 @@ async function submit() {
 .msg { display: flex; flex-direction: column; gap: 2px; max-width: 88%; align-self: flex-start; background: var(--surface-2); border-radius: var(--r-md); padding: 8px 10px; }
 .msg.mine { align-self: flex-end; background: var(--accent-2); color: var(--accent-2-ink); }
 .msg.host { border: 2px solid var(--accent); }
-.who { font-size: .75rem; font-weight: 800; opacity: .8; }
+.who { font-size: .75rem; font-weight: 800; opacity: .8; display: flex; align-items: center; gap: 6px; }
 .txt { overflow-wrap: anywhere; }
 .chat-form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
 .chat-form input { min-width: 0; }

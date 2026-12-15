@@ -138,6 +138,7 @@
           <p v-if="chat.error.value" class="err" role="alert">{{ chat.error.value }}</p>
           <p v-if="!chat.messages.value.length" class="muted" style="margin: 0">Nog geen berichten. Spelers kunnen je tijdens de quiz een bericht sturen.</p>
           <div v-for="m in chat.messages.value" :key="m.id" class="row" style="border-bottom: 1px solid var(--border); padding-bottom: 8px; align-items: flex-start">
+            <Avatar v-if="m.fromAvatar" :id="m.fromAvatar" :seed="m.fromId" :size="32" />
             <div class="grow" style="overflow-wrap: anywhere">
               <strong>{{ m.fromHost ? 'Jij' : m.from }}</strong>
               <span v-if="m.fromHost" class="muted"> → {{ m.to ?? 'iedereen' }}</span>

@@ -141,6 +141,7 @@ for (let i = 0; i < 6; i++) {
   await fail(players[0].req('POST', `/live/${quiz.id}/chat`, { text: 'x'.repeat(301) }), 400)
   let hostChat = await host.req('GET', `/live/${quiz.id}/chat?host=1`)
   assert.equal(hostChat.messages.length, 1); assert.equal(hostChat.messages[0].text, 'Kan de vraag nog een keer?'); assert.equal(hostChat.messages[0].from, 'Speler 0')
+  assert.equal(hostChat.messages[0].fromAvatar, 'frog', 'chat shows the player avatar')
   assert.equal((await players[1].req('GET', `/live/${quiz.id}/chat`)).messages.length, 0, 'other players never see it')
   assert.equal((await players[0].req('GET', `/live/${quiz.id}/chat`)).messages.length, 1)
   await fail(players[1].req('GET', `/live/${quiz.id}/chat?host=1`), 403)

@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import type { Prisma, Question, Round } from '@prisma/client'
 import {
   AVATAR_IDS,
-  fallbackAvatar,
+  avatarOf,
   GRACE_PERIOD_MS,
   type HostAction,
   type HostLiveView,
@@ -1135,7 +1135,3 @@ export class LiveService {
   }
 }
 
-/** The chosen avatar, or a stable one derived from the user id for people who never picked one. */
-export function avatarOf(u: { id: string; avatar: string | null }): string {
-  return u.avatar && AVATAR_IDS.includes(u.avatar) ? u.avatar : fallbackAvatar(u.id)
-}
