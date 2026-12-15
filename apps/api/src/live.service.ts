@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import type { Prisma, Question, Round } from '@prisma/client'
 import {
+  AVATAR_IDS,
+  fallbackAvatar,
   GRACE_PERIOD_MS,
   type HostAction,
   type HostLiveView,
@@ -194,6 +196,16 @@ export class LiveService {
     await this.prisma.participation.update({ where: { id: part.id }, data: { teamId } })
     await this.pruneEmptyTeams(quizId)
     this.gateway.emitChanged(quizId, s.version)
+  }
+
+  /** Avatar (spec §12): stored on the user, so it follows them to the next quiz. Allowed in any phase. */
+  async setAvatar(quizId: string, userId: string, avatar: string) {
+    if (!AVATAR_IDS.includes(avatar)) throw new BadRequestException('Onbekende avatar')
+    const part = await this.prisma.participation.findUnique({ where: { quizId_userId: { quizId, userId } } })
+    if (!part) throw new ForbiddenException('Doe eerst mee aan de quiz')
+    await this.prisma.user.update({ where: { id: userId }, data: { avatar } })
+    this.gateway.emitChanged(quizId, (await this.state(quizId)).version)
+    return { avatar }
   }
 
   async leaveTeam(quizId: string, userId: string) {
@@ -776,21 +788,23 @@ export class LiveService {
 
   // ---------- views ----------
 
-  private async teamsDto(quizId: string): Promise<{ teams: TeamDto[]; participants: number; unteamed: number }> {
+  private async teamsDto(quizId: string): Promise<{ teams: TeamDto[]; players: PlayerLiveView['players']; participants: number; unteamed: number }> {
     const teams = await this.prisma.team.findMany({
       where: { quizId },
       orderBy: { createdAt: 'asc' },
       include: { participations: { include: { user: true }, orderBy: { createdAt: 'asc' } } },
     })
-    const participants = await this.prisma.participation.count({ where: { quizId } })
+    const all = await this.prisma.participation.findMany({ where: { quizId }, include: { user: true }, orderBy: { createdAt: 'asc' } })
+    const participants = all.length
     const inTeams = teams.reduce((n, t) => n + t.participations.length, 0)
     return {
       participants,
       unteamed: participants - inTeams,
+      players: all.map((p) => ({ participationId: p.id, name: p.user.name, avatar: avatarOf(p.user) })),
       teams: teams.map((t) => ({
         id: t.id,
         name: t.name,
-        members: t.participations.map((p) => ({ participationId: p.id, name: p.user.name, avatar: p.user.avatar })),
+        members: t.participations.map((p) => ({ participationId: p.id, name: p.user.name, avatar: avatarOf(p.user) })),
       })),
     }
   }
@@ -1102,15 +1116,26 @@ export class LiveService {
     }
 
     const personal: StandingRow[] = rankRows(
-      parts.map((p) => ({ id: p.id, name: p.user.name, score: personalScores.get(p.id) ?? 0, isMine: p.userId === userId })),
+      parts.map((p) => ({ id: p.id, name: p.user.name, avatar: avatarOf(p.user), score: personalScores.get(p.id) ?? 0, isMine: p.userId === userId })),
     )
     let rows = personal
     if (quiz.mode === 'TEAM') {
       const teams = await this.prisma.team.findMany({ where: { quizId } })
       rows = rankRows(
-        teams.map((t) => ({ id: t.id, name: t.name, score: teamScores.get(t.id) ?? 0, isMine: t.id === myPart?.teamId })),
+        teams.map((t) => ({
+          id: t.id,
+          name: t.name,
+          members: parts.filter((p) => p.teamId === t.id).map((p) => avatarOf(p.user)),
+          score: teamScores.get(t.id) ?? 0,
+          isMine: t.id === myPart?.teamId,
+        })),
       )
     }
     return { mode: quiz.mode, rows, personal, gradedQuestions: qs.length }
   }
+}
+
+/** The chosen avatar, or a stable one derived from the user id for people who never picked one. */
+export function avatarOf(u: { id: string; avatar: string | null }): string {
+  return u.avatar && AVATAR_IDS.includes(u.avatar) ? u.avatar : fallbackAvatar(u.id)
 }

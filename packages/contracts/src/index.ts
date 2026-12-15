@@ -45,6 +45,26 @@ export interface PlayerPowerUps {
 }
 export const MIN_TEAM_SIZE = 3
 
+/** "Ugly Animals" avatar presets (spec §12). The id is stored on User.avatar. */
+export const AVATARS = [
+  { id: 'sloth', name: 'Luiaard', color: '#7FAE5C' },
+  { id: 'frog', name: 'Kikker', color: '#2E9E86' },
+  { id: 'skunk', name: 'Stinkdier', color: '#9457B0' },
+  { id: 'chicken', name: 'Kip', color: '#FF5A38' },
+  { id: 'molerat', name: 'Naaktmol', color: '#E0668A' },
+  { id: 'warthog', name: 'Wrattenzwijn', color: '#C1562E' },
+  { id: 'opossum', name: 'Opossum', color: '#3E8FD6' },
+  { id: 'pug', name: 'Mopshond', color: '#FFC93C' },
+] as const
+export type AvatarId = (typeof AVATARS)[number]['id']
+export const AVATAR_IDS: string[] = AVATARS.map((a) => a.id)
+/** Same avatar for the same seed when someone never picked one (old accounts). */
+export function fallbackAvatar(seed: string): AvatarId {
+  let h = 0
+  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  return AVATARS[h % AVATARS.length]!.id
+}
+
 export interface UserDto {
   id: string
   name: string
@@ -232,6 +252,8 @@ export interface PlayerLiveView {
   me: { participationId: string; teamId: string | null; emailResults: boolean } | null
   powerUps: PlayerPowerUps | null
   teams: TeamDto[]
+  /** Everyone who joined, in join order (lobby list). */
+  players: { participationId: string; name: string; avatar: string | null }[]
   participants: number
   unteamed: number
   /** Open picture rounds this player can fill in right now. */
@@ -260,6 +282,10 @@ export interface StandingRow {
   rank: number
   isMine: boolean
   tied: boolean
+  /** Player rows: the player's avatar. */
+  avatar?: string | null
+  /** Team rows: avatars of the members. */
+  members?: (string | null)[]
 }
 
 export interface StandingsDto {

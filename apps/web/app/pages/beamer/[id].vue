@@ -18,8 +18,14 @@
         </div>
         <div class="who">
           <h2>{{ view.participants }} {{ view.participants === 1 ? 'speler doet' : 'spelers doen' }} mee</h2>
-          <ul v-if="view.quiz.mode === 'TEAM'">
-            <li v-for="t in view.teams" :key="t.id"><strong>{{ t.name }}</strong> <span class="muted">{{ t.members.map((m) => m.name).join(', ') }}</span></li>
+          <ul v-if="view.quiz.mode === 'TEAM'" class="teams">
+            <li v-for="t in view.teams" :key="t.id">
+              <strong>{{ t.name }}</strong>
+              <span class="faces"><span v-for="m in t.members" :key="m.participationId" class="face"><Avatar :id="m.avatar" :seed="m.participationId" :size="avatarPx" /><span class="muted">{{ m.name }}</span></span></span>
+            </li>
+          </ul>
+          <ul v-else class="faces">
+            <li v-for="p in view.players" :key="p.participationId" class="face"><Avatar :id="p.avatar" :seed="p.participationId" :size="avatarPx" /><span>{{ p.name }}</span></li>
           </ul>
         </div>
       </section>
@@ -31,7 +37,7 @@
       <!-- STANDINGS: on request of the presenter, and at the end -->
       <section v-else-if="live.phase === 'FINISHED' || (live.showStandings && live.phase !== 'QUESTION_OPEN')" class="stand">
         <h1>{{ live.phase === 'FINISHED' ? 'Eindstand' : 'Tussenstand' }}</h1>
-        <Standings :data="standings" :teams-only="live.phase !== 'FINISHED'" />
+        <Standings :data="standings" :teams-only="live.phase !== 'FINISHED'" :avatar-size="56" />
       </section>
 
       <!-- REVEAL of one question: the options with the right one marked -->
@@ -97,6 +103,8 @@ const err = ref('')
 const qr = ref('')
 const origin = ref('')
 const full = ref(false)
+// Lobby faces shrink as the room fills up, so everyone stays on one screen.
+const avatarPx = computed(() => ((view.value?.participants ?? 0) > 40 ? 40 : (view.value?.participants ?? 0) > 16 ? 56 : 72))
 
 function answerText(q: QuestionDto) {
   if (q.type === 'MUSIC') return [q.music?.artist[0], q.music?.title[0]].filter(Boolean).join(' – ') + (q.music?.year ? ` (${q.music.year})` : '')
@@ -133,7 +141,12 @@ watch(loaded, (v) => v && init(), { immediate: true })
 .join { text-align: center; }
 .joincode { font-size: clamp(3rem, 8vw, 10rem); font-weight: 600; letter-spacing: .08em; line-height: 1.2; }
 .join img { width: min(100%, 38vh); border-radius: var(--r-lg); }
-.who ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .5em; }
+.who ul { list-style: none; margin: 0; padding: 0; }
+.who .teams { display: grid; gap: .8em; }
+.who .teams > li { display: grid; gap: .3em; }
+.faces { display: flex; flex-wrap: wrap; gap: .5em 1.1em; list-style: none; margin: 0; padding: 0; }
+.face { display: inline-flex; align-items: center; gap: .45em; font-weight: 600; }
+.teams .face { font-size: .85em; }
 .question { flex: 1; display: flex; flex-direction: column; gap: clamp(14px, 1.8vw, 32px); justify-content: center; }
 .body { display: grid; gap: clamp(14px, 1.8vw, 32px); }
 /* Picture next to the options, so both fit on one screen without scrolling. */

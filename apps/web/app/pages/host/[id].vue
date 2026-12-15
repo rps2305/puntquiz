@@ -26,10 +26,11 @@
             <div v-for="t in view.teams" :key="t.id">
               <strong>{{ t.name }}</strong>
               <span class="pill" :class="{ gold: t.members.length >= view.quiz.minTeamSize }">{{ t.members.length }}</span>
-              <div class="muted">{{ t.members.map((m) => m.name).join(', ') }}</div>
+              <div class="faces"><span v-for="m in t.members" :key="m.participationId"><Avatar :id="m.avatar" :seed="m.participationId" :size="28" /> {{ m.name }}</span></div>
             </div>
             <p v-if="view.teamsTooSmall?.length && !warn" class="info">Let op, onder het minimum ({{ view.quiz.minTeamSize }}): {{ view.teamsTooSmall.join(', ') }}</p>
           </template>
+          <div v-else class="faces"><span v-for="p in view.players" :key="p.participationId"><Avatar :id="p.avatar" :seed="p.participationId" :size="28" /> {{ p.name }}</span></div>
           <div v-if="warn" class="stack" role="alert">
             <p class="info">Deze teams zijn kleiner dan het minimum: {{ warn.join(', ') }}. Toch starten?</p>
             <div class="row"><button class="danger" :disabled="busy" @click="start(true)">Toch starten</button><button class="ghost" @click="warn = null">Annuleren</button></div>
@@ -303,3 +304,7 @@ async function init() {
 }
 watch(loaded, (v) => v && init(), { immediate: true })
 </script>
+<style scoped>
+.faces { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; color: var(--ink-muted); }
+.faces > span { display: inline-flex; align-items: center; gap: 6px; }
+</style>

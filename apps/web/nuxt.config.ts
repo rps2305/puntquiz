@@ -1,12 +1,16 @@
+import { fileURLToPath } from 'node:url'
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   ssr: false, // live app: SPA; the marketing site is a separate surface (spec §17)
   devtools: { enabled: false },
   css: ['~/assets/css/main.css'],
+  // Use the shared contracts from source (runtime constants such as AVATARS), so the web build needs no contracts build step.
+  alias: { '@puntquiz/contracts': fileURLToPath(new URL('../../packages/contracts/src/index.ts', import.meta.url)) },
   // The service worker file itself must always be revalidated so updates roll out.
   routeRules: { '/sw.js': { headers: { 'cache-control': 'no-cache' } } },
   // Optional Matomo analytics: only active when both are set (NUXT_PUBLIC_MATOMO_URL, NUXT_PUBLIC_MATOMO_SITE_ID).
-  runtimeConfig: { public: { appVersion: "0.3.0", matomoUrl: '', matomoSiteId: '' } },
+  runtimeConfig: { public: { appVersion: "0.4.0", matomoUrl: '', matomoSiteId: '' } },
   app: {
     head: {
       htmlAttrs: { lang: 'nl' },

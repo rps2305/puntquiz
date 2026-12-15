@@ -24,6 +24,10 @@
     </div>
     <div class="card prose">
       <h2>Wat is nieuw</h2>
+      <p><strong>0.4.0</strong> (15 december 2026)</p>
+      <ul>
+        <li><strong>Avatars:</strong> kies je eigen dier uit de set "Lelijke Dieren" als je meedoet. In de lobby kun je hem nog wisselen. Je avatar staat bij je naam in de lobby, op de ranglijst en op het grote scherm, en wordt onthouden voor de volgende quiz.</li>
+      </ul>
       <p><strong>0.3.0</strong> (14 december 2026)</p>
       <ul>
         <li><strong>Beamerscherm:</strong> een apart scherm voor de zaal met de quizcode, de vragen, de klok en de stand. Antwoorden verschijnen pas bij de onthulling.</li>

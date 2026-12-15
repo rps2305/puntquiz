@@ -113,9 +113,23 @@ await host.req('POST', `/quizzes/${quiz.id}/publish`)
 const players = []
 for (let i = 0; i < 6; i++) {
   const c = new Client(`p${i}`)
-  await c.req('POST', '/auth/guest', { name: `Speler ${i}` })
+  const me = await c.req('POST', '/auth/guest', { name: `Speler ${i}`, avatar: i === 0 ? 'frog' : i === 1 ? 'nope' : undefined })
+  if (i === 0) assert.equal(me.avatar, 'frog', 'guest keeps the chosen avatar')
+  if (i === 1) assert.equal(me.avatar, null, 'unknown avatar ids are ignored')
   await c.req('POST', `/play/${quiz.joinCode}/join`)
   players.push(c)
+}
+// ---- Avatars (spec §12): change in the lobby, shown to everyone, never null ----
+{
+  await players[1].req('POST', `/live/${quiz.id}/avatar`, { avatar: 'pug' })
+  await fail(players[1].req('POST', `/live/${quiz.id}/avatar`, { avatar: 'unicorn' }), 400)
+  const stranger = new Client('av'); await stranger.req('POST', '/auth/guest', { name: 'Vreemde' })
+  await fail(stranger.req('POST', `/live/${quiz.id}/avatar`, { avatar: 'pug' }), 403)
+  const v = await players[2].req('GET', `/live/${quiz.id}`)
+  assert.equal(v.players.length, 6)
+  assert.deepEqual(v.players.slice(0, 2).map((p) => p.avatar), ['frog', 'pug'])
+  assert.ok(v.players.every((p) => typeof p.avatar === 'string'), 'everyone has an avatar, also without a choice')
+  console.log('avatar checks OK')
 }
 // ---- Chat with the presenter ----
 {
@@ -226,6 +240,8 @@ h = await host.req('GET', `/live/${quiz.id}?host=1`)
 assert.equal(h.live.phase, 'FINISHED')
 st = await players[2].req('GET', `/live/${quiz.id}/standings`)
 assert.equal(st.mode, 'TEAM')
+assert.ok(st.rows.every((r) => r.members?.length === 3), 'team rows carry member avatars')
+assert.ok(st.personal.some((r) => r.avatar === 'frog'), 'personal rows carry the avatar')
 assert.ok(pushed >= 5, `socket pushes received (${pushed})`)
 sock.disconnect()
 // ---- Host actions: reopen, skip, force reveal, answer override (spec §15) ----

@@ -6,6 +6,7 @@
       <p class="muted">Quizcode <span class="mono">{{ code }}</span></p>
       <form class="stack" @submit.prevent="guest">
         <div><label for="gn">Jouw naam</label><input id="gn" v-model="guestName" minlength="2" maxlength="40" required autocomplete="nickname" /></div>
+        <div><span class="label">Kies je avatar</span><AvatarPicker v-model="guestAvatar" /></div>
         <p v-if="err" class="err">{{ err }}</p>
         <button>Meedoen als gast</button>
       </form>
@@ -28,6 +29,11 @@
         <div class="card stack">
           <h3>Lobby</h3>
           <p>{{ view.participants }} speler(s) aanwezig<span v-if="view.quiz.mode === 'TEAM'"> · {{ view.teams.length }} team(s)</span>. Wachten op de presentator…</p>
+          <ul v-if="view.quiz.mode !== 'TEAM' && view.players.length" class="players">
+            <li v-for="p in view.players" :key="p.participationId" :class="{ me: p.participationId === view.me?.participationId }">
+              <Avatar :id="p.avatar" :seed="p.participationId" :size="40" /> <span>{{ p.name }}</span>
+            </li>
+          </ul>
         </div>
         <div v-if="view.quiz.mode === 'TEAM'" class="card stack">
           <h3>Jouw team</h3>
@@ -39,13 +45,19 @@
               <button v-if="t.id !== view.me?.teamId" class="small" :disabled="t.members.length >= view.quiz.maxTeamSize" @click="teamOp(`/teams/${t.id}/join`)">Meedoen</button>
               <button v-else class="ghost small" @click="teamOp('/teams/leave')">Verlaat</button>
             </div>
-            <div class="muted">{{ t.members.map((m) => m.name).join(', ') }}</div>
+            <ul class="players compact">
+              <li v-for="m in t.members" :key="m.participationId"><Avatar :id="m.avatar" :seed="m.participationId" :size="32" /> <span class="muted">{{ m.name }}</span></li>
+            </ul>
           </div>
           <form v-if="!view.me?.teamId" class="row" @submit.prevent="newTeam">
             <input v-model="teamName" class="grow" placeholder="Nieuwe teamnaam" maxlength="30" aria-label="Nieuwe teamnaam" />
             <button :disabled="teamName.trim().length < 2">Team maken</button>
           </form>
           <p v-else-if="myTeamSize < view.quiz.minTeamSize" class="info">Je team heeft minimaal {{ view.quiz.minTeamSize }} spelers nodig.</p>
+        </div>
+        <div v-if="view.me" class="card stack">
+          <div><h3 style="margin: 0">Jouw avatar</h3><p class="muted" style="margin: 0">Zo zien anderen je in de lobby, op de ranglijst en op het grote scherm.</p></div>
+          <AvatarPicker :model-value="myAvatar" :disabled="savingAvatar" @update:model-value="setAvatar" />
         </div>
         <div v-if="cfg.mail" class="card stack">
           <label v-if="user && !user.isGuest && user.email" style="display: flex; gap: 10px; align-items: flex-start; margin: 0; font-weight: 600">
@@ -189,10 +201,13 @@
   </main>
 </template>
 <script setup lang="ts">
+import { AVATARS } from '@puntquiz/contracts'
 const route = useRoute()
 const code = String(route.params.code).toUpperCase()
 const { user, loaded } = useAuth()
 const guestName = ref('')
+const guestAvatar = ref<string>(AVATARS[Math.floor(Math.random() * AVATARS.length)]!.id)
+const savingAvatar = ref(false)
 const teamName = ref('')
 const err = ref('')
 const quizId = ref('')
@@ -216,11 +231,21 @@ async function usePower(type: string) {
 }
 const live = computed(() => view.value!.live)
 const picked = computed(() => view.value?.myAnswer ?? [])
+const myAvatar = computed(() => view.value?.players.find((p) => p.participationId === view.value?.me?.participationId)?.avatar ?? null)
+async function setAvatar(avatar: string) {
+  err.value = ''
+  savingAvatar.value = true
+  try {
+    await api(`/live/${quizId.value}/avatar`, { method: 'POST', body: { avatar } })
+    if (user.value) user.value = { ...user.value, avatar }
+    await L.refresh()
+  } catch (e: any) { err.value = e.message } finally { savingAvatar.value = false }
+}
 const myTeamSize = computed(() => view.value?.teams.find((t) => t.id === view.value?.me?.teamId)?.members.length ?? 0)
 
 async function guest() {
   err.value = ''
-  try { user.value = await api('/auth/guest', { method: 'POST', body: { name: guestName.value } }); await start() } catch (e: any) { err.value = e.message }
+  try { user.value = await api('/auth/guest', { method: 'POST', body: { name: guestName.value, avatar: guestAvatar.value } }); await start() } catch (e: any) { err.value = e.message }
 }
 async function start() {
   try {
@@ -267,3 +292,11 @@ async function newTeam() {
 }
 watch(loaded, (v) => { if (v && user.value) start() }, { immediate: true })
 </script>
+<style scoped>
+.label { display: block; font-weight: 600; margin-bottom: 6px; font-size: .92rem; }
+.players { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.players li { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.players li.me span { text-decoration: underline; text-decoration-color: var(--accent-2); text-decoration-thickness: 3px; text-underline-offset: 4px; }
+.players.compact { gap: 6px 12px; margin-top: 8px; }
+.players.compact li { font-weight: 400; }
+</style>

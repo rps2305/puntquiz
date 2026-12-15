@@ -21,7 +21,7 @@ import * as bcrypt from 'bcryptjs'
 import * as jwt from 'jsonwebtoken'
 import { createHash, randomBytes } from 'node:crypto'
 import type { User } from '@prisma/client'
-import type { UserDto } from '@puntquiz/contracts'
+import { AVATAR_IDS, type UserDto } from '@puntquiz/contracts'
 import { PrismaService } from './prisma.service'
 import { MailService } from './mail.service'
 import { welcomeMail } from './mail.templates'
@@ -145,9 +145,10 @@ export class AuthController {
   }
 
   @Post('guest')
-  async guest(@Body() b: { name: string }, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async guest(@Body() b: { name: string; avatar?: string }, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     limit(req, 150) // a whole venue shares one public IP and joins within minutes
-    const user = await this.prisma.user.create({ data: { name: cleanName(b.name), isGuest: true } })
+    const avatar = b.avatar && AVATAR_IDS.includes(b.avatar) ? b.avatar : null
+    const user = await this.prisma.user.create({ data: { name: cleanName(b.name), isGuest: true, avatar } })
     this.auth.setCookie(res, user.id)
     return toUserDto(user)
   }

@@ -95,6 +95,12 @@ export class LiveController {
     return this.live.overrideCorrect(id, req.user.id, b)
   }
 
+  @Post('live/:id/avatar')
+  @UseGuards(AuthGuard)
+  avatar(@Req() req: AuthedRequest, @Param('id') id: string, @Body() b: { avatar: string }) {
+    return this.live.setAvatar(id, req.user.id, String(b?.avatar ?? ''))
+  }
+
   @Post('live/:id/teams')
   @UseGuards(AuthGuard)
   createTeam(@Req() req: AuthedRequest, @Param('id') id: string, @Body() b: { name: string }) {
