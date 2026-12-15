@@ -24,7 +24,7 @@ services:
       dockerfile: apps/web/Dockerfile
     restart: unless-stopped
     environment:
-      NUXT_PUBLIC_APP_VERSION: ${APP_VERSION:-0.4.0}
+      NUXT_PUBLIC_APP_VERSION: ${APP_VERSION:-0.4.1}
       # Optional Matomo analytics (leave empty to disable), e.g. MATOMO_URL=https://matomo.example.com/ MATOMO_SITE_ID=1
       NUXT_PUBLIC_MATOMO_URL: ${MATOMO_URL:-}
       NUXT_PUBLIC_MATOMO_SITE_ID: ${MATOMO_SITE_ID:-}
@@ -58,7 +58,7 @@ services:
       MEDIA_DIR: /data/media
       RETENTION_DAYS: ${RETENTION_DAYS:-90}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
-      APP_VERSION: ${APP_VERSION:-0.4.0}
+      APP_VERSION: ${APP_VERSION:-0.4.1}
       PORT: 3001
     volumes:
       - media:/data/media

@@ -24,6 +24,10 @@
     </div>
     <div class="card prose">
       <h2>Wat is nieuw</h2>
+      <p><strong>0.4.1</strong> (15 december 2026)</p>
+      <ul>
+        <li><strong>Verbeterd:</strong> vanaf één netwerk kunnen nu 30 mensen per minuut aanmelden of inloggen (was 20), zodat een volle zaal niet hoeft te wachten.</li>
+      </ul>
       <p><strong>0.4.0</strong> (15 december 2026)</p>
       <ul>
         <li><strong>Avatars:</strong> kies je eigen dier uit de set "Lelijke Dieren" als je meedoet. In de lobby kun je hem nog wisselen. Je avatar staat bij je naam in de lobby, op de ranglijst en op het grote scherm, en wordt onthouden voor de volgende quiz.</li>
