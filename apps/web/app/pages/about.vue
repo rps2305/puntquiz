@@ -24,6 +24,10 @@
     </div>
     <div class="card prose">
       <h2>Wat is nieuw</h2>
+      <p><strong>0.4.2</strong> (15 december 2026)</p>
+      <ul>
+        <li><strong>Spelregels:</strong> uitleg over avatars, met screenshots van het kiezen en wisselen van je dier.</li>
+      </ul>
       <p><strong>0.4.1</strong> (15 december 2026)</p>
       <ul>
         <li><strong>Verbeterd:</strong> vanaf één netwerk kunnen nu 30 mensen per minuut aanmelden of inloggen (was 20), zodat een volle zaal niet hoeft te wachten.</li>

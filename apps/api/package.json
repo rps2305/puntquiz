@@ -1,6 +1,6 @@
 {
   "name": "@puntquiz/api",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "scripts": {
     "build": "prisma generate && tsc -p tsconfig.build.json",

@@ -33,6 +33,9 @@
 import { INFO } from '~/content/pages'
 
 const ALBUM = [
+  { file: 'avatar-kiezen-meedoen', title: 'Avatar kiezen', text: 'Vul je naam in en kies je dier als je meedoet. Het gele rondje laat zien welk dier je hebt gekozen.' },
+  { file: 'avatar-wisselen-lobby', title: 'Avatar wisselen', text: 'In de lobby kun je je dier nog veranderen zolang de quiz niet is begonnen.' },
+  { file: 'avatar-lobby', title: 'Lobby met avatars', text: 'In de lobby zie je wie er meedoet, ieder met een eigen dier. Je eigen naam is onderstreept.' },
   { file: 'meerkeuze', title: 'Meerkeuze', text: 'Kies één antwoord. Bovenaan staan de power-ups en de timer; je antwoord kun je wijzigen tot de vraag sluit.' },
   { file: 'waar-onwaar', title: 'Waar of onwaar', text: 'Een meerkeuzevraag met twee opties.' },
   { file: 'meerdere-antwoorden', title: 'Meerdere antwoorden', text: 'Vink alle juiste opties aan; ze moeten er allemaal bij zitten.' },
